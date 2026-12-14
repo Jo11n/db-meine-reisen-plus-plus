@@ -24,6 +24,7 @@ A userscript that improves Deutsche Bahn's "Meine Reisen" ("My Trips") page with
 - Export trips to a calendar (ICS)
 - Export all trips as a CSV spreadsheet
 - Download PDF tickets directly
+- Save ticket PDFs to WebDAV. Under **Trip exports**, you can also let the script fetch a new PDF from DB and replace the saved copy when train binding is lifted. Automatic updates are off by default.
 - Export routes as GPX or GeoJSON
 - Download the raw trip data as JSON
 - Import/export your settings and change history as a bundle

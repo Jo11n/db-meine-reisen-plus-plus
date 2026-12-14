@@ -118,6 +118,8 @@
             settingsShowGeoButtonDesc: 'Shows a button on each trip card to export the route geometry as a GPX or GeoJSON file. The Bahn API only provides this for future trips.',
             settingsUploadTickets:     'Save ticket PDFs to WebDAV',
             settingsUploadTicketsDesc: 'Requires WebDAV sync. The ticket button uploads the PDF to a "tickets/" subfolder of the sync folder instead of downloading it. The icon turns green once the ticket is stored.',
+            settingsRefreshTickets:     'Update saved PDFs when train binding is lifted',
+            settingsRefreshTicketsDesc: 'DB may add a note to the ticket. When the script detects that train binding has been lifted, it automatically requests a fresh PDF from DB and replaces the copy already saved on WebDAV.',
             settingsGeoFormat:      'Export format',
             settingsGeoFormatGpx:   'GPX',
             settingsGeoFormatGeojson: 'GeoJSON',
@@ -422,6 +424,8 @@
             settingsShowGeoButtonDesc: 'Zeigt bei jeder Reise einen Button zum Export der Streckengeometrie als GPX- oder GeoJSON-Datei. Die Bahn-API liefert das nur für zukünftige Reisen aus.',
             settingsUploadTickets:     'Ticket-PDFs auf WebDAV speichern',
             settingsUploadTicketsDesc: 'Setzt WebDAV-Sync voraus. Der Ticket-Button lädt das PDF in den Unterordner „tickets/“ des Sync-Ordners hoch, statt es herunterzuladen. Das Symbol wird grün, sobald das Ticket gespeichert ist.',
+            settingsRefreshTickets:     'Gespeicherte PDFs bei Aufhebung der Zugbindung aktualisieren',
+            settingsRefreshTicketsDesc: 'Die DB vermerkt die Aufhebung oft auf dem Ticket. Erkennt das Skript, dass die Zugbindung aufgehoben wurde, ruft es das PDF automatisch erneut bei der DB ab und ersetzt die bereits auf WebDAV gespeicherte Datei.',
             settingsGeoFormat:      'Exportformat',
             settingsGeoFormatGpx:   'GPX',
             settingsGeoFormatGeojson: 'GeoJSON',
@@ -771,6 +775,7 @@
             archiveRawApi: false,
             archiveRawIncidental: false,
             uploadTicketsWebDav: false,
+            refreshTicketsOnLift: false,
             showCancelledTrips: true
         };
         try {
@@ -790,6 +795,7 @@
                 archiveRawApi: !!parsed.archiveRawApi,
                 archiveRawIncidental: !!parsed.archiveRawIncidental,
                 uploadTicketsWebDav: !!parsed.uploadTicketsWebDav,
+                refreshTicketsOnLift: parsed.refreshTicketsOnLift === true,
                 showCancelledTrips: parsed.showCancelledTrips !== false
             };
         } catch (_) {
@@ -1517,6 +1523,7 @@
             const trips = (reisekettenData.reiseketten || []).map(simplify);
             trips.forEach(t => mergeAuftrag(t, auftragMap[t.kundenwunschId]));
             trips.forEach(adoptCachedNotifications);
+            refreshTicketsOnLift(trips);
             upsertTripHistoryFromReiseketten(trips);
             trips.forEach(deriveBookedZuege);
             upsertTripHistoryFromAuftraege(auftraege);
@@ -2473,6 +2480,31 @@
 
     function ticketUploadReady() {
         return uiSettings.uploadTicketsWebDav && webdavReady();
+    }
+
+    function hasTicketPdf(t) {
+        return t.pdfVerfuegbar && t.leistungsbuendelId && t.storniertStatus !== 'STORNIERT';
+    }
+
+    async function refreshTicketsOnLift(trips) {
+        if (!uiSettings.refreshTicketsOnLift || !ticketUploadReady()) return;
+        // Read the last observation before history is updated. The diff baseline can lag by 30 minutes.
+        const tickets = new Map();
+        for (const t of trips) {
+            if (t.zugbindung !== 'AUFGEHOBEN' || !hasTicketPdf(t)) continue;
+            const id = t.leistungsbuendelId;
+            if (!ticketArchive[id]?.path) continue;
+            const prev = tripHistory.entries[historyEntryPrimaryKey(t)];
+            if (prev?.zugbindung === 'BESTEHT') tickets.set(id, t);
+        }
+        for (const t of tickets.values()) {
+            try {
+                await uploadTicketPdf(t);
+            } catch (err) {
+                dbLog('ticket auto-refresh failed: ' + err.message);
+                console.warn('[DBMRPP] Ticket auto-refresh failed', err);
+            }
+        }
     }
 
     async function uploadTicketPdf(t) {
@@ -5389,6 +5421,12 @@
             reRender();
         });
 
+        const refreshTicketsCb = root.querySelector('#dbmrpp-setting-refresh-tickets');
+        if (refreshTicketsCb) refreshTicketsCb.addEventListener('change', e => {
+            uiSettings.refreshTicketsOnLift = e.target.checked;
+            saveUiSettings();
+        });
+
         const archiveRawIncidentalCb = root.querySelector('#dbmrpp-setting-archive-raw-incidental');
         if (archiveRawIncidentalCb) archiveRawIncidentalCb.addEventListener('change', e => {
             uiSettings.archiveRawIncidental = !!e.target.checked;
@@ -6122,6 +6160,7 @@
                         ['geojson', T.settingsGeoFormatGeojson],
                     ])}
                     ${settingsToggle('dbmrpp-setting-upload-tickets', uiSettings.uploadTicketsWebDav, T.settingsUploadTickets, { desc: T.settingsUploadTicketsDesc, disabled: !webdavReady() })}
+                    ${settingsToggle('dbmrpp-setting-refresh-tickets', uiSettings.refreshTicketsOnLift, T.settingsRefreshTickets, { desc: T.settingsRefreshTicketsDesc, disabled: !ticketUploadReady() })}
                 </div>
             </details>
             <details class="dbmrpp-settings-group" name="dbmrpp-settings-group">
@@ -6439,8 +6478,7 @@
 
     // data-lb lets refreshTicketButtons update every card sharing the ticket.
     function renderPdfLink(t) {
-        if (!t.pdfVerfuegbar || !t.leistungsbuendelId) return '';
-        if (t.storniertStatus === 'STORNIERT') return '';
+        if (!hasTicketPdf(t)) return '';
         if (!ticketUploadReady()) return actionButton('dbmrpp-pdf-link', t, T.pdfTooltip, icon('receipt'));
         const { cls, title } = ticketBtnState(t.leistungsbuendelId);
         return ` <button type="button" class="dbmrpp-pdf-upload${cls} dbmrpp-action-icon" data-uuid="${esc(t.uuid)}" data-lb="${esc(t.leistungsbuendelId)}" title="${esc(title)}">${icon('receipt')}</button>`;

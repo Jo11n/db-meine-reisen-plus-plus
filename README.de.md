@@ -24,6 +24,7 @@ Ein Userscript, das die Deutsche-Bahn-Seite „Meine Reisen" mit einer besseren 
 - Export als Kalenderformat (ICS)
 - Export aller Reisen als CSV-Tabelle
 - PDF-Tickets direkt herunterladen
+- Ticket-PDFs auf WebDAV speichern. Unter **Reisen-Exporte** kannst du festlegen, dass das Skript bei Aufhebung der Zugbindung das PDF erneut bei der DB abruft und die gespeicherte Datei ersetzt. Diese Automatik ist standardmäßig ausgeschaltet.
 - Routen als GPX oder GeoJSON exportieren
 - Rohdaten einzelner Reisen als JSON herunterladen
 - Einstellungen und Änderungsverlauf als Bundle exportieren/importieren
