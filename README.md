@@ -24,10 +24,22 @@ A userscript that improves Deutsche Bahn's "Meine Reisen" ("My Trips") page with
 - Export trips to a calendar (ICS)
 - Export all trips as a CSV spreadsheet
 - Download PDF tickets directly
-- Save ticket PDFs to WebDAV. Under **Trip exports**, you can also let the script fetch a new PDF from DB and replace the saved copy when train binding is lifted. Automatic updates are off by default.
+- Save ticket PDFs to WebDAV with the ticket button or enable automatic archiving.
 - Export routes as GPX or GeoJSON
 - Download the raw trip data as JSON
 - Import/export your settings and change history as a bundle
+
+**Automatic ticket archiving**
+
+Under **Trip exports**, enable **Save ticket PDFs to WebDAV**. Three optional settings are off by default.
+
+- Replace an archived PDF when train binding is lifted. DB often adds a note to the updated ticket.
+- Archive missing PDFs while My Trips is open, starting with the next departure.
+- Include past trips, oldest first.
+
+Automatic updates take priority. Each visit can save up to three PDFs, 30 seconds apart. The script waits at least 30 minutes between batches and makes at most 12 automatic ticket requests in a rolling 24-hour period. These precautions apply across tabs on the same site in this browser. You can still save tickets manually.
+
+**Changes** shows a short local summary for each batch. Only trip changes count towards the red badge.
 
 **Sync**
 - Sync your history, tags, and notes across browsers via WebDAV (e.g. Nextcloud, any WebDAV server)

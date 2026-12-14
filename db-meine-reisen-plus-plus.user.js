@@ -78,6 +78,16 @@
     // uploaded ticket PDFs, leistungsbuendelId → { path, t }; hin/rück share one id and one file
     const TICKET_ARCHIVE_KEY            = 'dbmrpp.ticketArchive.v1';
     const TICKET_ARCHIVE_UPDATED_AT_KEY = 'dbmrpp.ticketArchiveUpdatedAt';
+    const TICKET_BATCH_KEY = 'dbmrpp.ticketBatch.v1';
+    const TICKET_PAUSE_KEY = 'dbmrpp.ticketPauseUntil';
+    const TICKET_LIFTS_KEY = 'dbmrpp.pendingTicketLifts.v1';
+    const TICKET_ACTIVITY_KEY = 'dbmrpp.ticketActivity.v1';
+    const TICKET_AUTH_PAUSE_KEY = 'dbmrpp.ticketAuthPause';
+    const TICKET_BATCH_SIZE = 3;
+    const TICKET_BATCH_INTERVAL = 30 * 60 * 1000;
+    const TICKET_SPACING = 30 * 1000;
+    const TICKET_DAY = 24 * 60 * 60 * 1000;
+    const TICKET_REQUEST_LIMIT = 12;
     // Plan/booking state only. Realtime-derived values (rt times/tracks,
     // relevanteAbweichung) are shown live on the trip cards and flip back when
     // a disruption resolves or ends — diffing them churns. alternativensuche
@@ -120,6 +130,14 @@
             settingsUploadTicketsDesc: 'Requires WebDAV sync. The ticket button uploads the PDF to a "tickets/" subfolder of the sync folder instead of downloading it. The icon turns green once the ticket is stored.',
             settingsRefreshTickets:     'Update saved PDFs when train binding is lifted',
             settingsRefreshTicketsDesc: 'DB may add a note to the ticket. When the script detects that train binding has been lifted, it automatically requests a fresh PDF from DB and replaces the copy already saved on WebDAV.',
+            settingsAutoTickets: 'Automatically archive ticket PDFs',
+            settingsAutoTicketsDesc: 'While My trips is open, fetches up to 3 missing PDFs per visit, 30 seconds apart. Automatic saves and updates share a 30-minute break between batches and a limit of 12 DB ticket requests per 24 hours in this browser.',
+            settingsPastTickets: 'Include past trips, oldest first',
+            ticketsSaved: n => n === 1 ? '1 PDF archived' : `${n} PDFs archived`,
+            ticketsUpdated: n => n === 1 ? '1 PDF updated' : `${n} PDFs updated`,
+            ticketsPaused: until => `PDF retrieval paused until ${until} as a precaution.`,
+            ticketsPausedSession: 'Automatic PDF retrieval paused for this session.',
+            ticketSaveFailed: 'Could not archive PDF.',
             settingsGeoFormat:      'Export format',
             settingsGeoFormatGpx:   'GPX',
             settingsGeoFormatGeojson: 'GeoJSON',
@@ -182,7 +200,7 @@
             changesRemoved:    'Removed',
             changeLogNew:      'New',
             changeLogEmpty:    'No tracked changes yet.',
-            changeLogScope:    'Records plan and booking changes between visits. Realtime deviations appear directly on the trip overview.',
+            changeLogScope:    'Trip and booking changes, plus automatic PDF saves in this browser. Live updates appear in the trip overview.',
             ttChangeLogClear:  'Delete all collected changes',
             neverVisited:      'never',
             tagsLabel:         'Tags',
@@ -372,7 +390,7 @@
             alertNoTripsExport:  'No trips to export.',
             alertResetConfirm:   'Delete ALL local script data — trip cache, tracked changes, tags, notes, settings and WebDAV/CalDAV credentials? Credentials are not part of the standard export. A WebDAV backup on the server is kept. Cannot be undone.',
             alertImportCredsConfirm: 'The file contains WebDAV/CalDAV credentials. Apply them?',
-            alertChangeLogClearConfirm: 'Delete all collected changes? Cannot be undone.',
+            alertChangeLogClearConfirm: 'Delete all recorded changes and local PDF activity? Saved PDFs will be kept.',
             alertDeleteCachedTripConfirm: 'Delete cached details for this trip? Only affects script cache, not the website data. Cannot be undone.',
             alertImportMergeConfirm: 'Import file and merge with local data (newest wins)?',
             alertImportInvalid:  'Invalid import file. Expected a JSON export of the script data.',
@@ -426,6 +444,14 @@
             settingsUploadTicketsDesc: 'Setzt WebDAV-Sync voraus. Der Ticket-Button lädt das PDF in den Unterordner „tickets/“ des Sync-Ordners hoch, statt es herunterzuladen. Das Symbol wird grün, sobald das Ticket gespeichert ist.',
             settingsRefreshTickets:     'Gespeicherte PDFs bei Aufhebung der Zugbindung aktualisieren',
             settingsRefreshTicketsDesc: 'Die DB vermerkt die Aufhebung oft auf dem Ticket. Erkennt das Skript, dass die Zugbindung aufgehoben wurde, ruft es das PDF automatisch erneut bei der DB ab und ersetzt die bereits auf WebDAV gespeicherte Datei.',
+            settingsAutoTickets: 'Ticket-PDFs automatisch archivieren',
+            settingsAutoTicketsDesc: 'Ruft bei geöffneter Reiseübersicht bis zu 3 fehlende PDFs pro Besuch im Abstand von 30 Sekunden ab. Für automatisches Speichern und Aktualisieren gelten in diesem Browser zusammen 30 Minuten Pause zwischen Durchläufen und höchstens 12 Ticketanfragen an die DB in 24 Stunden.',
+            settingsPastTickets: 'Vergangene Reisen einbeziehen, älteste zuerst',
+            ticketsSaved: n => n === 1 ? '1 PDF archiviert' : `${n} PDFs archiviert`,
+            ticketsUpdated: n => n === 1 ? '1 PDF aktualisiert' : `${n} PDFs aktualisiert`,
+            ticketsPaused: until => `PDF-Abruf vorsorglich bis ${until} pausiert.`,
+            ticketsPausedSession: 'Automatischer PDF-Abruf für diese Sitzung pausiert.',
+            ticketSaveFailed: 'PDF konnte nicht archiviert werden.',
             settingsGeoFormat:      'Exportformat',
             settingsGeoFormatGpx:   'GPX',
             settingsGeoFormatGeojson: 'GeoJSON',
@@ -488,7 +514,7 @@
             changesRemoved:    'Entfernt',
             changeLogNew:      'Neu',
             changeLogEmpty:    'Noch keine gesammelten Änderungen.',
-            changeLogScope:    'Erfasst Änderungen an Plan- und Buchungsdaten zwischen Besuchen. Echtzeit-Abweichungen erscheinen direkt in der Reiseübersicht.',
+            changeLogScope:    'Fahrplan- und Buchungsänderungen sowie automatische PDF-Ablage in diesem Browser. Echtzeitinfos stehen in der Reiseübersicht.',
             ttChangeLogClear:  'Alle gesammelten Änderungen löschen',
             neverVisited:      'noch nie',
             tagsLabel:         'Tags',
@@ -676,7 +702,7 @@
             alertNoTripsExport:  'Keine Reisen zum Exportieren.',
             alertResetConfirm:   'ALLE lokalen Skript-Daten löschen – Reise-Cache, gesammelte Änderungen, Tags, Notizen, Einstellungen und WebDAV/CalDAV-Zugangsdaten? Zugangsdaten sind nicht im Standard-Export enthalten. Eine WebDAV-Sicherung auf dem Server bleibt bestehen. Kann nicht rückgängig gemacht werden.',
             alertImportCredsConfirm: 'Die Datei enthält WebDAV/CalDAV-Zugangsdaten. Übernehmen?',
-            alertChangeLogClearConfirm: 'Alle gesammelten Änderungen löschen? Kann nicht rückgängig gemacht werden.',
+            alertChangeLogClearConfirm: 'Alle Änderungen und lokalen PDF-Hinweise löschen? Gespeicherte PDFs bleiben erhalten.',
             alertDeleteCachedTripConfirm: 'Zwischengespeicherte Details für diese Reise löschen? Betrifft nur den lokalen Skript-Cache, nicht die Daten der Webseite. Kann nicht rückgängig gemacht werden.',
             alertImportMergeConfirm: 'Datei importieren und mit den lokalen Daten zusammenführen (neuester Stand gewinnt)?',
             alertImportInvalid:  'Ungültige Import-Datei. Erwartet wird ein JSON-Export der Skript-Daten.',
@@ -776,6 +802,8 @@
             archiveRawIncidental: false,
             uploadTicketsWebDav: false,
             refreshTicketsOnLift: false,
+            autoArchiveTickets: false,
+            archivePastTickets: false,
             showCancelledTrips: true
         };
         try {
@@ -796,6 +824,8 @@
                 archiveRawIncidental: !!parsed.archiveRawIncidental,
                 uploadTicketsWebDav: !!parsed.uploadTicketsWebDav,
                 refreshTicketsOnLift: parsed.refreshTicketsOnLift === true,
+                autoArchiveTickets: parsed.autoArchiveTickets === true,
+                archivePastTickets: parsed.archivePastTickets === true,
                 showCancelledTrips: parsed.showCancelledTrips !== false
             };
         } catch (_) {
@@ -918,6 +948,26 @@
     }
     function saveChangeLog(log) {
         try { localStorage.setItem(CHANGE_LOG_KEY, JSON.stringify(log)); } catch (_) {}
+    }
+
+    function loadTicketActivity() {
+        try { return JSON.parse(localStorage.getItem(TICKET_ACTIVITY_KEY) || '[]'); } catch (_) { return []; }
+    }
+
+    function recordTicketActivity(batch, trip, kind, until) {
+        const log = loadTicketActivity();
+        let group = log.find(g => g.batch === batch);
+        if (!group) {
+            group = { batch, items: [] };
+            log.push(group);
+        }
+        group.detectedAt = new Date().toISOString();
+        group.items.push({ kind, until, route: tripRouteLabel(trip), departure: trip.departure });
+        try { localStorage.setItem(TICKET_ACTIVITY_KEY, JSON.stringify(log.slice(-50))); } catch (_) {}
+        if (activeView === 'changes') {
+            const area = document.querySelector('#dbmrpp-content .dbmrpp-scroll-area');
+            if (area && !area.scrollTop && !area.querySelector('details[open]')) reRenderContent();
+        }
     }
 
     loadFilterStateIfEnabled();
@@ -1361,15 +1411,21 @@
         );
     }
 
-    function dbFetch(url, init = {}) {
+    function dbFetch(url, init = {}, retryAuth = true) {
         const logUrl = url.split('?')[0];
         dbLog('fetch → ' + logUrl);
         const headers = buildAuthHeaders(init.headers);
         return origFetch(url, { ...init, headers, credentials: 'include' }).then(async res => {
             dbLog('fetch ← ' + res.status + ' ' + logUrl);
+            if (res.status === 429 && (uiSettings.autoArchiveTickets || uiSettings.refreshTicketsOnLift)) {
+                const until = ticketPauseUntil(res.headers.get('Retry-After'));
+                try {
+                    if (until > Number(localStorage.getItem(TICKET_PAUSE_KEY))) localStorage.setItem(TICKET_PAUSE_KEY, String(until));
+                } catch (_) {}
+            }
             // If we get a 401, the website has likely already refreshed its token.
             // Make a safe request to trigger token capture, then retry with updated token.
-            if (res.status === 401 && !init._retried) {
+            if (res.status === 401 && retryAuth) {
                 console.log('[DBMRPP] Got 401 — refreshing token from website state...');
                 // Check the site's own sessionStorage first — it may already have a
                 // fresher token than the one we just tried, no sniffing race involved.
@@ -1385,7 +1441,7 @@
                 }
                 // Retry with the (hopefully) updated token
                 const retryHeaders = buildAuthHeaders(init.headers);
-                return origFetch(url, { ...init, headers: retryHeaders, credentials: 'include', _retried: true });
+                return origFetch(url, { ...init, headers: retryHeaders, credentials: 'include' });
             }
             return res;
         });
@@ -1506,7 +1562,7 @@
             if (!kundenprofilId) await fetchKundenprofil();
 
             rawReisekettenMap = new Map();
-            const [reisekettenData, auftraege] = await Promise.all([
+            const [reisekettenData, auftraege, archiveAvailable] = await Promise.all([
                 fetchReiseketten(),
                 fetchAllAuftraege(),
                 webdavPullMerge()
@@ -1523,7 +1579,7 @@
             const trips = (reisekettenData.reiseketten || []).map(simplify);
             trips.forEach(t => mergeAuftrag(t, auftragMap[t.kundenwunschId]));
             trips.forEach(adoptCachedNotifications);
-            refreshTicketsOnLift(trips);
+            rememberTicketLifts(trips);
             upsertTripHistoryFromReiseketten(trips);
             trips.forEach(deriveBookedZuege);
             upsertTripHistoryFromAuftraege(auftraege);
@@ -1565,6 +1621,10 @@
             }
             scheduleWebDavSync();
             scheduleCalDavSync();
+            if (archiveAvailable && isTargetPath() && ticketUploadReady() &&
+                (uiSettings.autoArchiveTickets || uiSettings.refreshTicketsOnLift)) {
+                runTicketBatch(trips, auftraege).catch(err => dbLog('ticket batch: ' + err.message));
+            }
         } catch (err) {
             dbLog('run: error ' + err.message);
             console.error('[DBMRPP]', err);
@@ -2451,20 +2511,29 @@
     // =========================================================
     // 9) PDF download via /web/api/buchung/ticket
     // =========================================================
-    async function fetchTicketPdf(t) {
+    async function fetchTicketPdf(t, reserveRequest) {
         for (const artId of ['2', '52']) {
             try {
+                if (reserveRequest && !reserveRequest()) return null;
                 const res = await dbFetch('/web/api/buchung/ticket', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({ ticketMaterialisierungsInfo: { leistungsbuendelId: t.leistungsbuendelId, materialisierungsArtId: artId } })
-                });
-                if (!res.ok) { console.warn('[DBMRPP] ticket HTTP', res.status, '(artId', artId + ')'); continue; }
+                }, !reserveRequest);
+                if (!res.ok) {
+                    if (reserveRequest && ![400, 404].includes(res.status)) {
+                        throw Object.assign(new Error('Ticket HTTP ' + res.status), { status: res.status });
+                    }
+                    console.warn('[DBMRPP] ticket HTTP', res.status, '(artId', artId + ')');
+                    if ([401, 403, 429].includes(res.status)) return null;
+                    continue;
+                }
                 const json = await res.json();
                 const b64 = json && json.data;
                 if (!b64) { console.warn('[DBMRPP] ticket: keine Daten (artId', artId + ')'); continue; }
                 return Uint8Array.from(atob(b64), c => c.charCodeAt(0));
             } catch (err) {
+                if (reserveRequest) throw err;
                 console.error('[DBMRPP] PDF-Fehler (artId', artId + ')', err);
             }
         }
@@ -2486,37 +2555,138 @@
         return t.pdfVerfuegbar && t.leistungsbuendelId && t.storniertStatus !== 'STORNIERT';
     }
 
-    async function refreshTicketsOnLift(trips) {
+    // Keep a lift pending across cooldowns. A newer upload, including a manual one, satisfies it.
+    function rememberTicketLifts(trips) {
         if (!uiSettings.refreshTicketsOnLift || !ticketUploadReady()) return;
-        // Read the last observation before history is updated. The diff baseline can lag by 30 minutes.
+        try {
+            const pending = JSON.parse(localStorage.getItem(TICKET_LIFTS_KEY) || '{}');
+            const next = {};
+            for (const t of trips) {
+                const id = t.leistungsbuendelId;
+                const saved = ticketArchive[id];
+                if (t.zugbindung !== 'AUFGEHOBEN' || !saved?.path) continue;
+                const prev = tripHistory.entries[historyEntryPrimaryKey(t)];
+                if (prev?.zugbindung === 'BESTEHT' || pending[id] === saved.t) next[id] = saved.t;
+            }
+            localStorage.setItem(TICKET_LIFTS_KEY, JSON.stringify(next));
+        } catch (err) { dbLog('ticket lifts: ' + err.message); }
+    }
+
+    function ticketCandidates(trips, orders, budget) {
+        const pending = JSON.parse(localStorage.getItem(TICKET_LIFTS_KEY) || '{}');
+        const saved = loadTicketArchive();
         const tickets = new Map();
-        for (const t of trips) {
-            if (t.zugbindung !== 'AUFGEHOBEN' || !hasTicketPdf(t)) continue;
+        function add(t, refresh) {
             const id = t.leistungsbuendelId;
-            if (!ticketArchive[id]?.path) continue;
-            const prev = tripHistory.entries[historyEntryPrimaryKey(t)];
-            if (prev?.zugbindung === 'BESTEHT') tickets.set(id, t);
+            if (!hasTicketPdf(t) || tickets.has(id) || budget.skip[id] > Date.now()) return;
+            if (refresh) {
+                if (t.zugbindung !== 'AUFGEHOBEN' || !saved[id]?.path || pending[id] !== saved[id].t) return;
+            } else if (saved[id]) return;
+            tickets.set(id, { trip: t, refresh, savedAt: saved[id]?.t });
         }
-        for (const t of tickets.values()) {
-            try {
-                await uploadTicketPdf(t);
-            } catch (err) {
-                dbLog('ticket auto-refresh failed: ' + err.message);
-                console.warn('[DBMRPP] Ticket auto-refresh failed', err);
+        if (uiSettings.refreshTicketsOnLift) trips.forEach(t => add(t, true));
+        if (uiSettings.autoArchiveTickets) {
+            filterUpcomingTrips(trips).forEach(t => add(t, false));
+            if (uiSettings.archivePastTickets && tickets.size < TICKET_BATCH_SIZE) {
+                buildPastTrips(orders, false).reverse().forEach(t => add(t, false));
             }
         }
+        return Array.from(tickets.values()).slice(0, TICKET_BATCH_SIZE);
+    }
+
+    function ticketPauseUntil(retryAfter) {
+        const now = Date.now();
+        const until = /^\d+$/.test(retryAfter) ? now + Number(retryAfter) * 1000 : Date.parse(retryAfter);
+        return until > now ? Math.max(now + TICKET_BATCH_INTERVAL, until) : now + TICKET_DAY;
+    }
+
+    function ticketStillNeeded({ trip, refresh, savedAt }) {
+        const settings = loadUiSettings();
+        if (!settings.uploadTicketsWebDav) return false;
+        const saved = loadTicketArchive()[trip.leistungsbuendelId];
+        if (refresh) return settings.refreshTicketsOnLift && saved?.t === savedAt;
+        return !saved && settings.autoArchiveTickets && (!trip.isPastTrip || settings.archivePastTickets);
+    }
+
+    async function runTicketBatch(trips, orders) {
+        if (!navigator.locks || sessionStorage.getItem(TICKET_AUTH_PAUSE_KEY)) return;
+        const folder = webdavConfig.folder;
+        const profile = kundenprofilId;
+        function stillActive() {
+            const config = loadWebDavConfig();
+            return isTargetPath() && lastRenderArgs?.trips === trips && profile === kundenprofilId &&
+                ticketUploadReady() && webdavConfig.folder === folder && !webdavSyncState.lastError &&
+                config.enabled && config.folder === folder && Number(localStorage.getItem(TICKET_PAUSE_KEY)) <= Date.now();
+        }
+        await new Promise(resolve => setTimeout(resolve, 5000));
+        // One batch across tabs. Reserve each POST before sending, including the second PDF format.
+        await navigator.locks.request(TICKET_BATCH_KEY, { ifAvailable: true }, async lock => {
+            if (!lock || !stillActive()) return;
+            const now = Date.now();
+            const budget = JSON.parse(localStorage.getItem(TICKET_BATCH_KEY)) || { requests: [], skip: {} };
+            if (budget.next > now) return;
+            budget.requests = budget.requests.filter(at => at > now - TICKET_DAY);
+            if (budget.requests.length >= TICKET_REQUEST_LIMIT) return;
+            for (const [id, until] of Object.entries(budget.skip)) {
+                if (until <= now) delete budget.skip[id];
+            }
+            const saveBudget = () => localStorage.setItem(TICKET_BATCH_KEY, JSON.stringify(budget));
+            function reserveRequest() {
+                if (budget.requests.length >= TICKET_REQUEST_LIMIT) return false;
+                budget.requests.push(Date.now());
+                budget.next = Date.now() + TICKET_BATCH_INTERVAL;
+                saveBudget();
+                return true;
+            }
+            const candidates = ticketCandidates(trips, orders, budget);
+            for (const [i, candidate] of candidates.entries()) {
+                if (budget.requests.length >= TICKET_REQUEST_LIMIT) break;
+                if (i) await new Promise(resolve => setTimeout(resolve, TICKET_SPACING));
+                if (!stillActive()) break;
+                if (!ticketStillNeeded(candidate)) continue;
+                const { trip, refresh } = candidate;
+                try {
+                    const bytes = await fetchTicketPdf(trip, reserveRequest);
+                    if (!bytes) {
+                        budget.skip[trip.leistungsbuendelId] = Date.now() + TICKET_DAY;
+                        saveBudget();
+                        recordTicketActivity(now, trip, 'failed');
+                        continue;
+                    }
+                    if (!stillActive() || !ticketStillNeeded(candidate)) break;
+                    await storeTicketPdf(trip, bytes);
+                    recordTicketActivity(now, trip, refresh ? 'updated' : 'saved');
+                } catch (err) {
+                    dbLog('ticket batch stopped: ' + err.message);
+                    if (err.status === 429) {
+                        recordTicketActivity(now, trip, 'paused', Number(localStorage.getItem(TICKET_PAUSE_KEY)));
+                    } else if (err.status === 401 || err.status === 403) {
+                        sessionStorage.setItem(TICKET_AUTH_PAUSE_KEY, '1');
+                        recordTicketActivity(now, trip, 'session');
+                    } else {
+                        recordTicketActivity(now, trip, 'failed');
+                    }
+                    break;
+                }
+            }
+        });
     }
 
     async function uploadTicketPdf(t) {
-        const id = t.leistungsbuendelId;
         const bytes = await fetchTicketPdf(t);
         if (!bytes) throw new Error('ticket PDF fetch failed');
+        await storeTicketPdf(t, bytes);
+    }
+
+    async function storeTicketPdf(t, bytes) {
+        const id = t.leistungsbuendelId;
         const base = webdavConfig.folder;
         const path = (ticketArchive[id] && ticketArchive[id].path) || 'tickets/' + encodeURIComponent(buildTripFilename(t, T.filenameTicket, 'pdf'));
         const headers = { ...webdavAuthHeaders(), 'Content-Type': 'application/pdf' };
         const res = await webdavPutCreatingDirs(base + path, headers, new Blob([bytes], { type: 'application/pdf' }), [base, base + 'tickets/']);
         dbLog('ticket-upload: PUT ' + path + ' ' + res.status);
         if (res.status < 200 || res.status >= 300) throw new Error(`HTTP ${res.status}`);
+        ticketArchive = loadTicketArchive();
         ticketArchive[id] = { path, t: new Date().toISOString() };
         saveTicketArchive();
         refreshTicketButtons();
@@ -3891,6 +4061,7 @@
             const { bundle } = await fetchRemoteBundle(webdavAuthHeaders());
             const changed = !!bundle && mergeRemoteBundle(bundle).changed;
             dbLog('webdav: pull-merge done (remote=' + !!bundle + ', changed=' + changed + ')');
+            return true;
         } catch (err) {
             dbLog('webdav: pull-merge error ' + (err.message || err));
         }
@@ -4763,6 +4934,9 @@
                     .dbmrpp-changes-new { background: #fff5f5; border-radius: 4px; padding: 2px 8px 6px; margin: 0 -8px; }
                     .dbmrpp-changes-none, .dbmrpp-changes-scope { color: var(--dbmrpp-text-muted); font-size: var(--dbmrpp-fs-xs); }
                     .dbmrpp-changes-scope { margin: 2px 0 6px; }
+                    .dbmrpp-ticket-activity { color: var(--dbmrpp-text-muted); font-size: var(--dbmrpp-fs-xs); margin: 6px 0; }
+                    .dbmrpp-ticket-activity summary { cursor: pointer; }
+                    .dbmrpp-ticket-activity div { padding-left: 14px; }
                     /* card look for every trip; the ribbon color marks the data source */
                     .dbmrpp-trip {
                         padding: 6px 8px;
@@ -5425,6 +5599,18 @@
         if (refreshTicketsCb) refreshTicketsCb.addEventListener('change', e => {
             uiSettings.refreshTicketsOnLift = e.target.checked;
             saveUiSettings();
+            if (!e.target.checked) localStorage.removeItem(TICKET_LIFTS_KEY);
+        });
+
+        root.querySelector('#dbmrpp-setting-auto-tickets')?.addEventListener('change', e => {
+            uiSettings.autoArchiveTickets = e.target.checked;
+            saveUiSettings();
+            reRender();
+        });
+
+        root.querySelector('#dbmrpp-setting-past-tickets')?.addEventListener('change', e => {
+            uiSettings.archivePastTickets = e.target.checked;
+            saveUiSettings();
         });
 
         const archiveRawIncidentalCb = root.querySelector('#dbmrpp-setting-archive-raw-incidental');
@@ -6053,6 +6239,7 @@
                 if (!confirm(T.alertChangeLogClearConfirm)) return;
                 try {
                     localStorage.removeItem(CHANGE_LOG_KEY);
+                    localStorage.removeItem(TICKET_ACTIVITY_KEY);
                     localStorage.setItem(CHANGE_LOG_CLEARED_AT_KEY, new Date().toISOString());
                 } catch (_) {}
                 scheduleWebDavSync();
@@ -6161,6 +6348,10 @@
                     ])}
                     ${settingsToggle('dbmrpp-setting-upload-tickets', uiSettings.uploadTicketsWebDav, T.settingsUploadTickets, { desc: T.settingsUploadTicketsDesc, disabled: !webdavReady() })}
                     ${settingsToggle('dbmrpp-setting-refresh-tickets', uiSettings.refreshTicketsOnLift, T.settingsRefreshTickets, { desc: T.settingsRefreshTicketsDesc, disabled: !ticketUploadReady() })}
+                    ${settingsToggle('dbmrpp-setting-auto-tickets', uiSettings.autoArchiveTickets, T.settingsAutoTickets, { desc: T.settingsAutoTicketsDesc, disabled: !ticketUploadReady() })}
+                    <div class="dbmrpp-settings-sub">
+                        ${settingsToggle('dbmrpp-setting-past-tickets', uiSettings.archivePastTickets, T.settingsPastTickets, { disabled: !ticketUploadReady() || !uiSettings.autoArchiveTickets })}
+                    </div>
                 </div>
             </details>
             <details class="dbmrpp-settings-group" name="dbmrpp-settings-group">
@@ -6345,6 +6536,28 @@
         </div>`;
     }
 
+    function renderTicketActivity(group) {
+        const { items, detectedAt } = group;
+        const saved = items.filter(i => i.kind === 'saved').length;
+        const updated = items.filter(i => i.kind === 'updated').length;
+        const pause = items.find(i => i.kind === 'paused');
+        const messages = [
+            saved && T.ticketsSaved(saved),
+            updated && T.ticketsUpdated(updated),
+            items.some(i => i.kind === 'failed') && T.ticketSaveFailed,
+            pause && T.ticketsPaused(formatDateTime(pause.until)),
+            items.some(i => i.kind === 'session') && T.ticketsPausedSession
+        ].filter(Boolean);
+        const rows = items.map(i => {
+            const result = i.kind === 'saved' ? T.ticketsSaved(1) : i.kind === 'updated' ? T.ticketsUpdated(1) : T.ticketSaveFailed;
+            return `<div>${esc(i.departure ? formatDate(i.departure) : '')} ${esc(i.route)} · ${esc(result)}</div>`;
+        });
+        return `<details class="dbmrpp-ticket-activity">
+            <summary>${esc(formatDateTime(detectedAt))} · ${esc(messages.join(' · '))}</summary>
+            ${rows.join('')}
+        </details>`;
+    }
+
     // Archived log, newest run first, grouped by detectedAt (shared by all
     // entries of one detection run). The current diff is already mirrored in
     // by syncChangeLog; groups newer than lastVisit are this visit's findings
@@ -6353,34 +6566,25 @@
         const hasChanges = changes.neu.length || changes.geaendert.length || changes.entfernt.length;
         const noChangesLine = hasChanges || !lastVisit ? '' : `<div class="dbmrpp-changes-none">${T.noChangesSince(esc(lastVisitTxt))}</div>`;
         const log = loadChangeLog();
-        if (!log.length) {
-            return `
-        <div class="dbmrpp-section">
-            ${buildViewTabs()}
-            <div class="dbmrpp-scroll-area">
-                <div class="dbmrpp-changes-scope">${T.changeLogScope}</div>
-                ${noChangesLine || `<div class="dbmrpp-changes-none">${T.changeLogEmpty}</div>`}
-            </div>
-        </div>`;
-        }
         const groups = [];
         for (const e of log) {
             const last = groups[groups.length - 1];
             if (last && last.detectedAt === e.detectedAt) last.entries.push(e);
             else groups.push({ detectedAt: e.detectedAt, entries: [e] });
         }
-        groups.reverse();
+        groups.push(...loadTicketActivity());
+        groups.sort((a, b) => Date.parse(b.detectedAt) - Date.parse(a.detectedAt));
         const newCutoff = lastVisit ? Date.parse(lastVisit) : Infinity;
         const kindBadge = k =>
             k === 'neu'      ? `<span class="dbmrpp-tag dbmrpp-tag-ok">${T.changeLogNew}</span> ` :
             k === 'entfernt' ? `<span class="dbmrpp-tag dbmrpp-tag-bad">${T.changesRemoved}</span> ` : '';
         return `
         <div class="dbmrpp-section">
-            ${buildViewTabs(`<button class="dbmrpp-changelog-clear" title="${esc(T.ttChangeLogClear)}">${icon('trash')}</button>`)}
+            ${buildViewTabs(groups.length ? `<button class="dbmrpp-changelog-clear" title="${esc(T.ttChangeLogClear)}">${icon('trash')}</button>` : '')}
             <div class="dbmrpp-scroll-area">
                 <div class="dbmrpp-changes-scope">${T.changeLogScope}</div>
-                ${noChangesLine}
-                ${groups.map(g => `
+                ${noChangesLine || (!log.length ? `<div class="dbmrpp-changes-none">${T.changeLogEmpty}</div>` : '')}
+                ${groups.map(g => g.items ? renderTicketActivity(g) : `
                 <div${Date.parse(g.detectedAt) > newCutoff ? ' class="dbmrpp-changes-new"' : ''}>
                     <h4>${esc(formatDateTime(g.detectedAt))}</h4>
                     ${g.entries.map(e => renderChangeLine(e, e.kind === 'entfernt', kindBadge(e.kind))).join('')}
