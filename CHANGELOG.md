@@ -5,6 +5,18 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 This project uses [Semantic Versioning](https://semver.org/).
 
 ---
+## [0.18.0]
+
+### Added
+- **Optional ticket updates** - replace the PDF on WebDAV when the script detects that DB has lifted the train binding
+- **Optional automatic archiving** - save up to three missing ticket PDFs to WebDAV per visit, optionally including past trips
+- **Ticket activity in Changes** - show a short summary for each batch without increasing the trip change count
+
+### Changed
+- **Older tickets** - after an estimated 400-day window, the ticket button retrieves the WebDAV copy or disappears if none is available
+- **Automatic retries** - if DB returns HTTP 500, the script stops the batch and skips that ticket for seven days
+
+---
 ## [0.17.1]
 
 ### Fixed

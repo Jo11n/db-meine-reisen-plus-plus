@@ -17,31 +17,17 @@ Ein Userscript, das die Deutsche-Bahn-Seite „Meine Reisen" mit einer besseren 
 - Vergleicht Reisen zwischen Besuchen und hebt Änderungen hervor: Verspätungen, Ausfälle, Fahrplanänderungen, Gleisänderungen, Zugbindung
 
 **Details vergangener Reisen**
-- Reichert vergangene Reisen optional mit Informationen aus früheren Besuchen an (Aufgehobene Zugbindugng, Verspätungen, Sitzplatzinfos u. a.)
+- Reichert vergangene Reisen optional mit Informationen aus früheren Besuchen an (aufgehobene Zugbindung, Verspätungen, Sitzplatzinfos u. a.)
 - Diese Daten werden nur im Browser gespeichert und bauen sich mit der Zeit auf
 
 **Datenexport**
 - Export als Kalenderformat (ICS)
 - Export aller Reisen als CSV-Tabelle
 - PDF-Tickets direkt herunterladen
-- Ticket-PDFs über den Ticket-Button oder automatisch auf WebDAV speichern
+- [Ticket-PDFs auf WebDAV](#ticket-pdfs-auf-webdav) manuell oder automatisch speichern und aktualisieren
 - Routen als GPX oder GeoJSON exportieren
 - Rohdaten einzelner Reisen als JSON herunterladen
 - Einstellungen und Änderungsverlauf als Bundle exportieren/importieren
-
-**Automatische Ticketablage**
-
-Aktiviere unter **Reisen-Exporte** die Option **Ticket-PDFs auf WebDAV speichern**. Drei weitere Optionen sind standardmäßig ausgeschaltet.
-
-- Bereits gespeicherte PDFs ersetzen, wenn die DB die Zugbindung aufhebt. Die DB vermerkt das oft auf dem aktualisierten Ticket.
-- Fehlende PDFs bei geöffneter Reiseübersicht archivieren, beginnend mit der nächsten Abfahrt.
-- Vergangene Reisen einbeziehen, älteste zuerst.
-
-Mehr als 400 Kalendertage nach der Abfahrt ruft das Skript keine Tickets mehr bei der DB ab. Diese Grenze ist geschätzt. Bei älteren Tickets mit gespeicherter Kopie lädt der Ticket-Button das PDF von WebDAV herunter. Antwortet die DB beim automatischen Abruf mit HTTP 500, endet der Durchlauf. Das Skript überspringt dieses Ticket sieben Tage lang und kann beim nächsten Durchlauf mit den übrigen Tickets fortfahren.
-
-Aktualisierungen haben Vorrang. Pro Besuch speichert das Skript bis zu drei PDFs im Abstand von 30 Sekunden. Vorsorglich wartet es zwischen den Durchläufen mindestens 30 Minuten und stellt innerhalb von 24 Stunden höchstens 12 automatische Ticketanfragen. Das gilt für alle Tabs derselben Website in diesem Browser. Du kannst Tickets weiterhin von Hand speichern.
-
-Unter **Änderungen** erscheint pro Durchlauf eine kurze lokale Zusammenfassung. Die rote Zahl zählt nur Reiseänderungen.
 
 **Synchronisierung**
 - Verlauf, Tags und Notizen per WebDAV (z. B. Nextcloud) zwischen Browsern synchronisieren
@@ -77,6 +63,25 @@ Unter **Änderungen** erscheint pro Durchlauf eine kurze lokale Zusammenfassung.
 2. **Script installieren:** [DB Meine Reisen++ installieren](https://raw.githubusercontent.com/Jo11n/db-meine-reisen-plus-plus/main/db-meine-reisen-plus-plus.user.js) — der Userscript-Manager fragt zur Bestätigung
 
 3. **Öffnen:** [bahn.de/meine-reisen](https://www.bahn.de/meine-reisen) aufrufen und auf den schwebenden ++-Button unten rechts klicken
+
+---
+
+## Ticket-PDFs auf WebDAV
+
+Richte unter **Synchronisierung** WebDAV ein und aktiviere **Reisen-Exporte → Ticket-PDFs auf WebDAV speichern**. Ein Klick auf den Ticket-Button speichert das PDF im Unterordner `tickets/` deines Sync-Ordners. Sobald die Datei gespeichert ist, wird das Symbol grün.
+
+Automatische Ticketanfragen an die DB sind **standardmäßig ausgeschaltet**. Du kannst beide Optionen unabhängig voneinander aktivieren.
+
+- **Gespeicherte PDFs bei Aufhebung der Zugbindung aktualisieren** ersetzt die archivierte Kopie, wenn das Skript die Änderung erkennt. Die DB vermerkt die Aufhebung oft auf dem neuen Ticket.
+- **Ticket-PDFs automatisch archivieren** speichert fehlende Tickets, solange „Meine Reisen“ geöffnet ist. Das Skript beginnt mit der nächsten Abfahrt. Mit **Vergangene Reisen einbeziehen, älteste zuerst** kommen anschließend auch ältere Tickets an die Reihe.
+
+Aktualisierungen haben Vorrang. Pro Besuch verarbeitet das Skript bis zu drei Tickets im Abstand von 30 Sekunden. Vorsorglich wartet es zwischen den Durchläufen mindestens 30 Minuten und stellt innerhalb von 24 Stunden höchstens 12 automatische Ticketanfragen. Das gilt für alle Tabs derselben Website in diesem Browser.
+
+Unter **Änderungen** siehst du in diesem Browser eine kurze Zusammenfassung pro Durchlauf. Die rote Zahl zählt nur Reiseänderungen.
+
+**Antwortet die DB beim automatischen Abruf mit HTTP 500**, endet der Durchlauf. Das Skript überspringt dieses Ticket sieben Tage lang und kann beim nächsten Durchlauf mit den übrigen Tickets fortfahren. Du kannst das Ticket weiterhin manuell abrufen.
+
+**Ältere Tickets** können noch in der Reiseübersicht stehen, obwohl die DB das PDF nicht mehr anbietet. Das Skript rechnet mit einer geschätzten Frist von 400 Kalendertagen nach der Abfahrt. Ab Tag 401 fragt es das Ticket nicht mehr bei der DB an. Falls eine gespeicherte Kopie auf WebDAV verfügbar ist, lädt der Ticket-Button sie herunter. Andernfalls verschwindet der Button.
 
 ---
 
