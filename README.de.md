@@ -24,9 +24,22 @@ Ein Userscript, das die Deutsche-Bahn-Seite „Meine Reisen" mit einer besseren 
 - Export als Kalenderformat (ICS)
 - Export aller Reisen als CSV-Tabelle
 - PDF-Tickets direkt herunterladen
+- Ticket-PDFs über den Ticket-Button oder automatisch auf WebDAV speichern
 - Routen als GPX oder GeoJSON exportieren
 - Rohdaten einzelner Reisen als JSON herunterladen
 - Einstellungen und Änderungsverlauf als Bundle exportieren/importieren
+
+**Automatische Ticketablage**
+
+Aktiviere unter **Reisen-Exporte** die Option **Ticket-PDFs auf WebDAV speichern**. Drei weitere Optionen sind standardmäßig ausgeschaltet.
+
+- Bereits gespeicherte PDFs ersetzen, wenn die DB die Zugbindung aufhebt. Die DB vermerkt das oft auf dem aktualisierten Ticket.
+- Fehlende PDFs bei geöffneter Reiseübersicht archivieren, beginnend mit der nächsten Abfahrt.
+- Vergangene Reisen einbeziehen, älteste zuerst.
+
+Aktualisierungen haben Vorrang. Pro Besuch speichert das Skript bis zu drei PDFs im Abstand von 30 Sekunden. Vorsorglich wartet es zwischen den Durchläufen mindestens 30 Minuten und stellt innerhalb von 24 Stunden höchstens 12 automatische Ticketanfragen. Das gilt für alle Tabs derselben Website in diesem Browser. Du kannst Tickets weiterhin von Hand speichern.
+
+Unter **Änderungen** erscheint pro Durchlauf eine kurze lokale Zusammenfassung. Die rote Zahl zählt nur Reiseänderungen.
 
 **Synchronisierung**
 - Verlauf, Tags und Notizen per WebDAV (z. B. Nextcloud) zwischen Browsern synchronisieren
