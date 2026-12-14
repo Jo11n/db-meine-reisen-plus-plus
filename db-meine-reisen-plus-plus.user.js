@@ -87,6 +87,10 @@
     const TICKET_BATCH_INTERVAL = 30 * 60 * 1000;
     const TICKET_SPACING = 30 * 1000;
     const TICKET_DAY = 24 * 60 * 60 * 1000;
+    // Estimated from the download buttons on bahn.de. The order list reaches further back.
+    const TICKET_MAX_AGE_DAYS = 400;
+    const TICKET_RETRY_AFTER_500 = 7 * TICKET_DAY;
+    const TICKET_BERLIN_DATE = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Berlin' });
     const TICKET_REQUEST_LIMIT = 12;
     // Plan/booking state only. Realtime-derived values (rt times/tracks,
     // relevanteAbweichung) are shown live on the trip cards and flip back when
@@ -133,11 +137,13 @@
             settingsAutoTickets: 'Automatically archive ticket PDFs',
             settingsAutoTicketsDesc: 'While My trips is open, fetches up to 3 missing PDFs per visit, 30 seconds apart. Automatic saves and updates share a 30-minute break between batches and a limit of 12 DB ticket requests per 24 hours in this browser.',
             settingsPastTickets: 'Include past trips, oldest first',
+            settingsPastTicketsDesc: `The script skips trips more than ${TICKET_MAX_AGE_DAYS} days after departure. The ticket button still downloads saved PDFs from WebDAV.`,
             ticketsSaved: n => n === 1 ? '1 PDF archived' : `${n} PDFs archived`,
             ticketsUpdated: n => n === 1 ? '1 PDF updated' : `${n} PDFs updated`,
             ticketsPaused: until => `PDF retrieval paused until ${until} as a precaution.`,
             ticketsPausedSession: 'Automatic PDF retrieval paused for this session.',
             ticketSaveFailed: 'Could not archive PDF.',
+            ticketUnavailable: 'Ticket PDF currently unavailable.',
             settingsGeoFormat:      'Export format',
             settingsGeoFormatGpx:   'GPX',
             settingsGeoFormatGeojson: 'GeoJSON',
@@ -258,6 +264,7 @@
             icsTooltip:        'Download ICS file',
             pdfTooltip:        'Download ticket PDF',
             pdfUploadTooltip:  'Save ticket PDF to WebDAV',
+            pdfArchiveTooltip: 'Download saved ticket PDF from WebDAV',
             ticketStoredAt:    d => `Stored ${d}`,
             ticketUploadError: 'Could not save the ticket to WebDAV. Details are in the console.',
             shareTooltip:      'Share connection',
@@ -447,11 +454,13 @@
             settingsAutoTickets: 'Ticket-PDFs automatisch archivieren',
             settingsAutoTicketsDesc: 'Ruft bei geöffneter Reiseübersicht bis zu 3 fehlende PDFs pro Besuch im Abstand von 30 Sekunden ab. Für automatisches Speichern und Aktualisieren gelten in diesem Browser zusammen 30 Minuten Pause zwischen Durchläufen und höchstens 12 Ticketanfragen an die DB in 24 Stunden.',
             settingsPastTickets: 'Vergangene Reisen einbeziehen, älteste zuerst',
+            settingsPastTicketsDesc: `Das Skript überspringt Reisen, deren Abfahrt mehr als ${TICKET_MAX_AGE_DAYS} Tage zurückliegt. Bereits gespeicherte PDFs kannst du weiterhin über den Ticket-Button von WebDAV herunterladen.`,
             ticketsSaved: n => n === 1 ? '1 Ticket-PDF archiviert' : `${n} Ticket-PDFs archiviert`,
             ticketsUpdated: n => n === 1 ? '1 Ticket-PDF aktualisiert' : `${n} Ticket-PDFs aktualisiert`,
             ticketsPaused: until => `PDF-Abruf vorsorglich bis ${until} pausiert.`,
             ticketsPausedSession: 'Automatischer PDF-Abruf für diese Sitzung pausiert.',
             ticketSaveFailed: 'PDF konnte nicht archiviert werden.',
+            ticketUnavailable: 'Ticket-PDF derzeit nicht abrufbar.',
             settingsGeoFormat:      'Exportformat',
             settingsGeoFormatGpx:   'GPX',
             settingsGeoFormatGeojson: 'GeoJSON',
@@ -572,6 +581,7 @@
             icsTooltip:        'ICS-Datei herunterladen',
             pdfTooltip:        'Ticket-PDF herunterladen',
             pdfUploadTooltip:  'Ticket-PDF auf WebDAV speichern',
+            pdfArchiveTooltip: 'Gespeichertes Ticket-PDF von WebDAV herunterladen',
             ticketStoredAt:    d => `Gespeichert ${d}`,
             ticketUploadError: 'Das Ticket konnte nicht auf WebDAV gespeichert werden. Details stehen in der Konsole.',
             shareTooltip:      'Verbindung teilen',
@@ -2508,7 +2518,16 @@
     // =========================================================
     // 9) PDF download via /web/api/buchung/ticket
     // =========================================================
+    function outsideTicketWindow(t) {
+        if (!t.departure) return false;
+        const parts = TICKET_BERLIN_DATE.formatToParts(Date.now());
+        const { year, month, day } = Object.fromEntries(parts.map(p => [p.type, p.value]));
+        const today = Date.UTC(year, month - 1, day);
+        return Date.parse(t.departure.slice(0, 10)) < today - TICKET_MAX_AGE_DAYS * TICKET_DAY;
+    }
+
     async function fetchTicketPdf(t, reserveRequest) {
+        if (outsideTicketWindow(t)) return null;
         for (const artId of ['2', '52']) {
             try {
                 if (reserveRequest && !reserveRequest()) return null;
@@ -2539,6 +2558,20 @@
 
     async function downloadPdf(t) {
         if (!t.leistungsbuendelId) { alert(T.alertPdfNoId); return; }
+        if (outsideTicketWindow(t)) {
+            const path = ticketArchive[t.leistungsbuendelId]?.path;
+            if (!path || !webdavReady()) { alert(T.ticketUnavailable); return; }
+            try {
+                const res = await gmXhr('GET', webdavConfig.folder + path, webdavAuthHeaders(), undefined, 'blob');
+                if (res.status !== 200) throw new Error('WebDAV HTTP ' + res.status);
+                if ((await res.response.slice(0, 5).text()) !== '%PDF-') throw new Error('Expected a PDF from WebDAV');
+                triggerDownload(res.response, buildTripFilename(t, T.filenameTicket, 'pdf'));
+            } catch (err) {
+                console.error('[DBMRPP] Archived ticket download failed', err);
+                alert(T.ticketUnavailable);
+            }
+            return;
+        }
         const bytes = await fetchTicketPdf(t);
         if (!bytes) { alert(T.alertPdfError); return; }
         triggerDownload(new Blob([bytes], { type: 'application/pdf' }), buildTripFilename(t, T.filenameTicket, 'pdf'));
@@ -2575,7 +2608,7 @@
         const tickets = new Map();
         function add(t, refresh) {
             const id = t.leistungsbuendelId;
-            if (!hasTicketPdf(t) || tickets.has(id) || budget.skip[id] > Date.now()) return;
+            if (!hasTicketPdf(t) || outsideTicketWindow(t) || tickets.has(id) || budget.skip[id] > Date.now()) return;
             if (refresh) {
                 if (t.zugbindung !== 'AUFGEHOBEN' || !saved[id]?.path || pending[id] !== saved[id].t) return;
             } else if (saved[id]) return;
@@ -2640,7 +2673,7 @@
                 if (budget.requests.length >= TICKET_REQUEST_LIMIT) break;
                 if (i) await new Promise(resolve => setTimeout(resolve, TICKET_SPACING));
                 if (!stillActive()) break;
-                if (!ticketStillNeeded(candidate)) continue;
+                if (!ticketStillNeeded(candidate) || outsideTicketWindow(candidate.trip)) continue;
                 const { trip, refresh } = candidate;
                 try {
                     const bytes = await fetchTicketPdf(trip, reserveRequest);
@@ -2655,7 +2688,11 @@
                     recordTicketActivity(now, trip, refresh ? 'updated' : 'saved');
                 } catch (err) {
                     dbLog('ticket batch stopped: ' + err.message);
-                    if (err.status === 429) {
+                    if (err.status === 500) {
+                        budget.skip[trip.leistungsbuendelId] = Date.now() + TICKET_RETRY_AFTER_500;
+                        saveBudget();
+                        recordTicketActivity(now, trip, 'unavailable');
+                    } else if (err.status === 429) {
                         recordTicketActivity(now, trip, 'paused', Number(localStorage.getItem(TICKET_PAUSE_KEY)));
                     } else if (err.status === 401 || err.status === 403) {
                         sessionStorage.setItem(TICKET_AUTH_PAUSE_KEY, '1');
@@ -3808,7 +3845,7 @@
         webdavSyncTimer = setTimeout(() => { webdavSyncTimer = null; webdavSync(); }, 2000);
     }
 
-    function gmXhr(method, url, headers, body) {
+    function gmXhr(method, url, headers, body, responseType) {
         return new Promise((resolve, reject) => {
             const req = {
                 method, url, headers, timeout: 15000,
@@ -3818,6 +3855,7 @@
                 ontimeout: () => reject(new Error('Timeout'))
             };
             if (body !== undefined) req.data = body;
+            if (responseType) req.responseType = responseType;
             GM_xmlhttpRequest(req);
         });
     }
@@ -5985,6 +6023,7 @@
     }
 
     async function onTicketUploadClick(btn, trip) {
+        if (outsideTicketWindow(trip)) return withLoadingIcon(btn, () => downloadPdf(trip));
         try {
             await withLoadingIcon(btn, () => uploadTicketPdf(trip));
             flashCheck(btn);
@@ -6347,7 +6386,7 @@
                     ${settingsToggle('dbmrpp-setting-refresh-tickets', uiSettings.refreshTicketsOnLift, T.settingsRefreshTickets, { desc: T.settingsRefreshTicketsDesc, disabled: !ticketUploadReady() })}
                     ${settingsToggle('dbmrpp-setting-auto-tickets', uiSettings.autoArchiveTickets, T.settingsAutoTickets, { desc: T.settingsAutoTicketsDesc, disabled: !ticketUploadReady() })}
                     <div class="dbmrpp-settings-sub">
-                        ${settingsToggle('dbmrpp-setting-past-tickets', uiSettings.archivePastTickets, T.settingsPastTickets, { disabled: !ticketUploadReady() || !uiSettings.autoArchiveTickets })}
+                        ${settingsToggle('dbmrpp-setting-past-tickets', uiSettings.archivePastTickets, T.settingsPastTickets, { desc: T.settingsPastTicketsDesc, disabled: !ticketUploadReady() || !uiSettings.autoArchiveTickets })}
                     </div>
                 </div>
             </details>
@@ -6542,11 +6581,14 @@
             saved && T.ticketsSaved(saved),
             updated && T.ticketsUpdated(updated),
             items.some(i => i.kind === 'failed') && T.ticketSaveFailed,
+            items.some(i => i.kind === 'unavailable') && T.ticketUnavailable,
             pause && T.ticketsPaused(formatDateTime(pause.until)),
             items.some(i => i.kind === 'session') && T.ticketsPausedSession
         ].filter(Boolean);
         const rows = items.map(i => {
-            const result = i.kind === 'saved' ? T.ticketsSaved(1) : i.kind === 'updated' ? T.ticketsUpdated(1) : T.ticketSaveFailed;
+            const result = i.kind === 'saved' ? T.ticketsSaved(1) :
+                i.kind === 'updated' ? T.ticketsUpdated(1) :
+                i.kind === 'unavailable' ? T.ticketUnavailable : T.ticketSaveFailed;
             return `<div>${esc(i.departure ? formatDate(i.departure) : '')} ${esc(i.route)} · ${esc(result)}</div>`;
         });
         return `<details class="dbmrpp-ticket-activity">
@@ -6679,6 +6721,12 @@
 
     // data-lb lets refreshTicketButtons update every card sharing the ticket.
     function renderPdfLink(t) {
+        if (outsideTicketWindow(t)) {
+            const saved = ticketArchive[t.leistungsbuendelId];
+            if (!saved?.path || !webdavReady()) return '';
+            const title = `${T.pdfArchiveTooltip}\n${T.ticketStoredAt(formatDateTime(saved.t))}`;
+            return actionButton('dbmrpp-pdf-link dbmrpp-raw-archive-full', t, esc(title), icon('receipt'));
+        }
         if (!hasTicketPdf(t)) return '';
         if (!ticketUploadReady()) return actionButton('dbmrpp-pdf-link', t, T.pdfTooltip, icon('receipt'));
         const { cls, title } = ticketBtnState(t.leistungsbuendelId);

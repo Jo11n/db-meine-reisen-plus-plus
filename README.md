@@ -37,6 +37,8 @@ Under **Trip exports**, enable **Save ticket PDFs to WebDAV**. Three optional se
 - Archive missing PDFs while My Trips is open, starting with the next departure.
 - Include past trips, oldest first.
 
+The script skips DB ticket requests more than 400 calendar days after departure. This is an estimated cutoff. For older tickets with an archived copy, the ticket button downloads that copy from WebDAV. If DB returns HTTP 500 during automatic retrieval, the batch stops and the script skips that ticket for seven days. Other tickets can proceed on the next eligible visit.
+
 Automatic updates take priority. Each visit can save up to three PDFs, 30 seconds apart. The script waits at least 30 minutes between batches and makes at most 12 automatic ticket requests in a rolling 24-hour period. These precautions apply across tabs on the same site in this browser. You can still save tickets manually.
 
 **Changes** shows a short local summary for each batch. Only trip changes count towards the red badge.

@@ -37,6 +37,8 @@ Aktiviere unter **Reisen-Exporte** die Option **Ticket-PDFs auf WebDAV speichern
 - Fehlende PDFs bei geöffneter Reiseübersicht archivieren, beginnend mit der nächsten Abfahrt.
 - Vergangene Reisen einbeziehen, älteste zuerst.
 
+Mehr als 400 Kalendertage nach der Abfahrt ruft das Skript keine Tickets mehr bei der DB ab. Diese Grenze ist geschätzt. Bei älteren Tickets mit gespeicherter Kopie lädt der Ticket-Button das PDF von WebDAV herunter. Antwortet die DB beim automatischen Abruf mit HTTP 500, endet der Durchlauf. Das Skript überspringt dieses Ticket sieben Tage lang und kann beim nächsten Durchlauf mit den übrigen Tickets fortfahren.
+
 Aktualisierungen haben Vorrang. Pro Besuch speichert das Skript bis zu drei PDFs im Abstand von 30 Sekunden. Vorsorglich wartet es zwischen den Durchläufen mindestens 30 Minuten und stellt innerhalb von 24 Stunden höchstens 12 automatische Ticketanfragen. Das gilt für alle Tabs derselben Website in diesem Browser. Du kannst Tickets weiterhin von Hand speichern.
 
 Unter **Änderungen** erscheint pro Durchlauf eine kurze lokale Zusammenfassung. Die rote Zahl zählt nur Reiseänderungen.
