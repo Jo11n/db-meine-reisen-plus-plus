@@ -88,7 +88,7 @@
     const TICKET_SPACING = 30 * 1000;
     const TICKET_DAY = 24 * 60 * 60 * 1000;
     // Estimated from the download buttons on bahn.de. The order list reaches further back.
-    const TICKET_MAX_AGE_DAYS = 400;
+    const TICKET_WINDOW_DAYS = 400;
     const TICKET_RETRY_AFTER_500 = 7 * TICKET_DAY;
     const TICKET_BERLIN_DATE = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Berlin' });
     const TICKET_REQUEST_LIMIT = 12;
@@ -137,7 +137,7 @@
             settingsAutoTickets: 'Automatically archive ticket PDFs',
             settingsAutoTicketsDesc: 'While My trips is open, fetches up to 3 missing PDFs per visit, 30 seconds apart. Automatic saves and updates share a 30-minute break between batches and a limit of 12 DB ticket requests per 24 hours in this browser.',
             settingsPastTickets: 'Include past trips, oldest first',
-            settingsPastTicketsDesc: `The script skips trips more than ${TICKET_MAX_AGE_DAYS} days after departure. The ticket button still downloads saved PDFs from WebDAV.`,
+            settingsPastTicketsDesc: `The script skips trips that departed ${TICKET_WINDOW_DAYS} or more days ago. The ticket button still downloads saved PDFs from WebDAV.`,
             ticketsSaved: n => n === 1 ? '1 PDF archived' : `${n} PDFs archived`,
             ticketsUpdated: n => n === 1 ? '1 PDF updated' : `${n} PDFs updated`,
             ticketsPaused: until => `PDF retrieval paused until ${until} as a precaution.`,
@@ -454,7 +454,7 @@
             settingsAutoTickets: 'Ticket-PDFs automatisch archivieren',
             settingsAutoTicketsDesc: 'Ruft bei geöffneter Reiseübersicht bis zu 3 fehlende PDFs pro Besuch im Abstand von 30 Sekunden ab. Für automatisches Speichern und Aktualisieren gelten in diesem Browser zusammen 30 Minuten Pause zwischen Durchläufen und höchstens 12 Ticketanfragen an die DB in 24 Stunden.',
             settingsPastTickets: 'Vergangene Reisen einbeziehen, älteste zuerst',
-            settingsPastTicketsDesc: `Das Skript überspringt Reisen, deren Abfahrt mehr als ${TICKET_MAX_AGE_DAYS} Tage zurückliegt. Bereits gespeicherte PDFs kannst du weiterhin über den Ticket-Button von WebDAV herunterladen.`,
+            settingsPastTicketsDesc: `Das Skript überspringt Reisen, deren Abfahrt mindestens ${TICKET_WINDOW_DAYS} Tage zurückliegt. Bereits gespeicherte PDFs kannst du weiterhin über den Ticket-Button von WebDAV herunterladen.`,
             ticketsSaved: n => n === 1 ? '1 Ticket-PDF archiviert' : `${n} Ticket-PDFs archiviert`,
             ticketsUpdated: n => n === 1 ? '1 Ticket-PDF aktualisiert' : `${n} Ticket-PDFs aktualisiert`,
             ticketsPaused: until => `PDF-Abruf vorsorglich bis ${until} pausiert.`,
@@ -2523,7 +2523,7 @@
         const parts = TICKET_BERLIN_DATE.formatToParts(Date.now());
         const { year, month, day } = Object.fromEntries(parts.map(p => [p.type, p.value]));
         const today = Date.UTC(year, month - 1, day);
-        return Date.parse(t.departure.slice(0, 10)) < today - TICKET_MAX_AGE_DAYS * TICKET_DAY;
+        return Date.parse(t.departure.slice(0, 10)) <= today - TICKET_WINDOW_DAYS * TICKET_DAY;
     }
 
     async function fetchTicketPdf(t, reserveRequest) {

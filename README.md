@@ -81,7 +81,7 @@ Updates take priority. The script processes up to three tickets per visit, 30 se
 
 **If DB returns HTTP 500** during automatic retrieval, the batch stops. The script skips that ticket for seven days and can continue with others on the next eligible visit. You can still retry manually.
 
-**Older tickets** may remain in the trip list after DB stops offering the PDF. The script uses an estimated cutoff of 400 calendar days after departure. From day 401 it skips DB requests for that ticket. The button downloads the saved copy from WebDAV if available. Otherwise it disappears.
+**Older tickets** may remain in the trip list after DB stops offering the PDF. Based on observed availability, the script stops requesting the PDF from DB once 400 calendar days have passed since departure. The button downloads the saved copy from WebDAV if available. Otherwise it disappears.
 
 ---
 

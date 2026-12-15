@@ -81,7 +81,7 @@ Unter **Änderungen** siehst du in diesem Browser eine kurze Zusammenfassung pro
 
 **Antwortet die DB beim automatischen Abruf mit HTTP 500**, endet der Durchlauf. Das Skript überspringt dieses Ticket sieben Tage lang und kann beim nächsten Durchlauf mit den übrigen Tickets fortfahren. Du kannst das Ticket weiterhin manuell abrufen.
 
-**Ältere Tickets** können noch in der Reiseübersicht stehen, obwohl die DB das PDF nicht mehr anbietet. Das Skript rechnet mit einer geschätzten Frist von 400 Kalendertagen nach der Abfahrt. Ab Tag 401 fragt es das Ticket nicht mehr bei der DB an. Falls eine gespeicherte Kopie auf WebDAV verfügbar ist, lädt der Ticket-Button sie herunter. Andernfalls verschwindet der Button.
+**Ältere Tickets** können noch in der Reiseübersicht stehen, obwohl die DB das PDF nicht mehr anbietet. Sobald seit der Abfahrt 400 Kalendertage vergangen sind, fragt das Skript das PDF nicht mehr bei der DB an. Diese Grenze beruht auf Beobachtungen. Falls eine gespeicherte Kopie auf WebDAV verfügbar ist, lädt der Ticket-Button sie herunter. Andernfalls verschwindet der Button.
 
 ---
 
