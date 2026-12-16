@@ -24,7 +24,7 @@ A userscript that improves Deutsche Bahn's "Meine Reisen" ("My Trips") page with
 - Export trips to a calendar (ICS)
 - Export all trips as a CSV spreadsheet
 - Download PDF tickets directly
-- [Save and update ticket PDFs on WebDAV](#ticket-pdfs-on-webdav) manually or automatically
+- Save and update ticket PDFs on WebDAV manually or automatically (e.g. when train binding has been lifted)
 - Export routes as GPX or GeoJSON
 - Download the raw trip data as JSON
 - Import/export your settings and change history as a bundle
@@ -63,25 +63,6 @@ A userscript that improves Deutsche Bahn's "Meine Reisen" ("My Trips") page with
 2. **Install the script:** [Install DB Meine Reisen++](https://raw.githubusercontent.com/Jo11n/db-meine-reisen-plus-plus/main/db-meine-reisen-plus-plus.user.js) — your userscript manager will ask you to confirm
 
 3. **Open it:** go to [bahn.de/meine-reisen](https://www.bahn.de/meine-reisen) and click the floating ++ button in the lower right corner
-
----
-
-## Ticket PDFs on WebDAV
-
-Set up WebDAV under **Sync**, then enable **Trip exports → Save ticket PDFs to WebDAV**. Clicking the ticket button saves the PDF in `tickets/` inside your sync folder. The icon turns green once the file is saved.
-
-Automatic ticket requests to DB are **off by default**. You can enable either option independently.
-
-- **Update saved PDFs when train binding is lifted** replaces the archived copy when the script detects the change. DB often adds a note to the new PDF.
-- **Automatically archive ticket PDFs** saves missing tickets while My Trips is open, starting with the next departure. Enable **Include past trips, oldest first** to fill any remaining slots with older tickets.
-
-Updates take priority. The script processes up to three tickets per visit, 30 seconds apart. As a precaution, it waits at least 30 minutes between batches and makes at most 12 automatic ticket requests in any 24 hours. These limits apply across tabs on the same site in this browser.
-
-**Changes** shows a short summary for each batch in this browser. Only trip changes count towards the red badge.
-
-**If DB returns HTTP 500** during automatic retrieval, the batch stops. The script skips that ticket for seven days and can continue with others on the next eligible visit. You can still retry manually.
-
-**Older tickets** may remain in the trip list after DB stops offering the PDF. Based on observed availability, the script stops requesting the PDF from DB once 400 calendar days have passed since departure. The button downloads the saved copy from WebDAV if available. Otherwise it disappears.
 
 ---
 
