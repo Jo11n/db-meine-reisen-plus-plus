@@ -175,10 +175,11 @@
             settingsDownloadBulkJson:   'Download bulk API JSON',
             bulkJsonStillLoading:       'Data is still loading - please try again in a moment.',
             settingsArchiveRawApi:      'Archive raw API data on WebDAV',
-            settingsArchiveRawApiDesc:  'Requires WebDAV sync. Raw API responses are stored as JSON files in a "raw/" subfolder of the sync folder. Each trip card gets a button that shows the archive state of its detail data and stores it on demand. The files contain personal booking data (names, addresses, prices).',
+            settingsArchiveRawApiDesc:  'Requires WebDAV sync. Raw API responses are stored as JSON files in a "raw/" subfolder of the sync folder. Use the archive button to save details. Trips shown only from the cache display an icon if details were previously saved. The files contain personal booking data (names, addresses, prices).',
             settingsArchiveRawIncidental:     'Collect incidentally',
             settingsArchiveRawIncidentalDesc: 'Also stores responses the script receives anyway: trip lists on every load, trip and order details fetched by other features. No extra requests to bahn.de; files are only re-uploaded when their content changes.',
             rawArchiveTt:               'Store raw API data on WebDAV',
+            rawArchiveCachedTt:         'Raw data saved on WebDAV. This trip is only in the cache.',
             rawArchiveError:            'Could not store the raw API data. Details are in the debug log.',
             settingsDebugLogging:       'Enable debug logging',
             settingsDebugLoggingDesc:   'Logs navigation, lifecycle, and API events to localStorage so you can read them after a reload.',
@@ -492,10 +493,11 @@
             settingsDownloadBulkJson:   'Bulk-API-JSON herunterladen',
             bulkJsonStillLoading:       'Daten werden noch geladen - bitte versuche es gleich nochmal.',
             settingsArchiveRawApi:      'API-Rohdaten auf WebDAV archivieren',
-            settingsArchiveRawApiDesc:  'Setzt WebDAV-Sync voraus. API-Rohantworten werden als JSON-Dateien im Unterordner „raw/“ des Sync-Ordners abgelegt. Jede Reise bekommt einen Button, der den Archivstand der Detaildaten anzeigt und sie bei Bedarf speichert. Die Dateien enthalten persönliche Buchungsdaten (Namen, Adressen, Preise).',
+            settingsArchiveRawApiDesc:  'Setzt WebDAV-Sync voraus. API-Rohantworten werden als JSON-Dateien im Unterordner „raw/“ des Sync-Ordners abgelegt. Mit dem Archivbutton lassen sich die Detaildaten speichern. Bei Reisen, die nur noch im Cache sind, zeigt ein Symbol an, ob bereits Daten gespeichert wurden. Die Dateien enthalten persönliche Buchungsdaten (Namen, Adressen, Preise).',
             settingsArchiveRawIncidental:     'Nebenbei sammeln',
             settingsArchiveRawIncidentalDesc: 'Speichert zusätzlich Antworten, die das Skript ohnehin erhält: Reiselisten bei jedem Laden, Reise- und Auftragsdetails, die andere Funktionen abrufen. Keine zusätzlichen Anfragen an bahn.de; Dateien werden nur bei geändertem Inhalt erneut hochgeladen.',
             rawArchiveTt:               'API-Rohdaten auf WebDAV speichern',
+            rawArchiveCachedTt:         'Rohdaten auf WebDAV gespeichert. Diese Reise ist nur noch im Cache.',
             rawArchiveError:            'Die API-Rohdaten konnten nicht gespeichert werden. Details stehen im Debug-Log.',
             settingsDebugLogging:       'Debug-Logging aktivieren',
             settingsDebugLoggingDesc:   'Protokolliert Navigation, Skript-Lebenszyklus und API-Aufrufe in localStorage, damit du sie auch nach einem Reload lesen kannst.',
@@ -2789,7 +2791,7 @@
                 endpoints.reisekette.data = rawReisekettenMap.get(t.uuid);
             }
 
-            if (t.fromReiseketten && t.uuid) {
+            if (!t.isFromHistoryCache && t.fromReiseketten && t.uuid) {
                 try {
                     endpoints.reiseketteDetail.data = await fetchDetail(t.uuid);
                 } catch (err) {
@@ -2801,7 +2803,7 @@
                 endpoints.auftragListEntry.data = auftraegeCache.find(a => a.auftragsnummer === t.auftragsnummer) || null;
             }
 
-            if (t.auftragsnummer) {
+            if (!t.isFromHistoryCache && t.auftragsnummer) {
                 try {
                     endpoints.auftrag.data = await fetchAuftragDetail(t.auftragsnummer);
                 } catch (err) {
@@ -4293,17 +4295,17 @@
         return failed;
     }
 
-    // Detail files a trip can have; reiseketten detail only for live reiseketten trips.
+    // History retains the IDs of archived details after the live trip disappears.
     function rawArchiveDetailKeys(rk, ao) {
         return [rk && `reiseketten/${rk}`, ao && `auftrag/${ao}`].filter(Boolean);
     }
 
-    function rawArchiveBtnState(rk, ao) {
+    function rawArchiveBtnState(rk, ao, cached = false) {
         const keys = rawArchiveDetailKeys(rk, ao);
         const stored = keys.filter(k => rawArchiveDetails[k]);
         const cls = !stored.length ? '' : stored.length === keys.length ? ' dbmrpp-raw-archive-full' : ' dbmrpp-raw-archive-partial';
         const lines = keys.map(k => `${k}: ${rawArchiveDetails[k] ? formatDateTime(rawArchiveDetails[k]) : '—'}`);
-        return { cls, title: [T.rawArchiveTt, ...lines].join('\n') };
+        return { cls, title: [cached ? T.rawArchiveCachedTt : T.rawArchiveTt, ...lines].join('\n') };
     }
 
     function refreshRawArchiveButtons() {
@@ -6024,6 +6026,7 @@
     }
 
     async function onRawArchiveClick(btn, trip) {
+        if (trip.isFromHistoryCache) return;
         try {
             await withLoadingIcon(btn, () => storeTripRawArchive(trip));
             flashCheck(btn);
@@ -6753,6 +6756,12 @@
     // data-rk/data-ao let refreshRawArchiveButtons update the state in place.
     function renderRawArchiveBtn(t) {
         if (!rawArchiveReady()) return '';
+        if (t.isFromHistoryCache) {
+            const ids = getTripIds(t);
+            const { cls, title } = rawArchiveBtnState(ids.reisekettenUuid, ids.auftragsnummer, true);
+            if (!cls) return '';
+            return ` <span class="dbmrpp-action-icon${cls}" role="img" aria-label="${esc(title)}" title="${esc(title)}">${icon('archive')}</span>`;
+        }
         const rk = t.fromReiseketten ? t.uuid : '';
         const ao = t.auftragsnummer || '';
         if (!rk && !ao) return '';
