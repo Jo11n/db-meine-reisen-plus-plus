@@ -1418,12 +1418,25 @@
         );
     }
 
+    function logDbResponse(logUrl, res) {
+        if (!uiSettings.debugLogging) return;
+        const fields = ['fetch ← ' + res.status + ' ' + logUrl];
+        const retryAfter = res.headers.get('Retry-After');
+        if (res.status === 429 || retryAfter !== null) {
+            fields.push('Retry-After: ' + (retryAfter ?? '(absent)'));
+        }
+        for (const [name, value] of res.headers) {
+            if (/^(?:x-)?rate-?limit(?:-|$)/i.test(name)) fields.push(name + ': ' + value);
+        }
+        dbLog(fields.join(' | '));
+    }
+
     function dbFetch(url, init = {}, retryAuth = true) {
         const logUrl = url.split('?')[0];
         dbLog('fetch → ' + logUrl);
         const headers = buildAuthHeaders(init.headers);
         return origFetch(url, { ...init, headers, credentials: 'include' }).then(async res => {
-            dbLog('fetch ← ' + res.status + ' ' + logUrl);
+            logDbResponse(logUrl, res);
             if (res.status === 429 && (uiSettings.autoArchiveTickets || uiSettings.refreshTicketsOnLift)) {
                 const until = ticketPauseUntil(res.headers.get('Retry-After'));
                 try {
@@ -1446,9 +1459,7 @@
                     await new Promise(resolve => setTimeout(resolve, 50));
                     readSessionToken();
                 }
-                // Retry with the (hopefully) updated token
-                const retryHeaders = buildAuthHeaders(init.headers);
-                return origFetch(url, { ...init, headers: retryHeaders, credentials: 'include' });
+                return dbFetch(url, init, false);
             }
             return res;
         });
