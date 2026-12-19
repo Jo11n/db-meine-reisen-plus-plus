@@ -5231,13 +5231,7 @@
                         font-size: var(--dbmrpp-fs-sm);
                         font-weight: 700;
                         color: #27408a;
-                        display: flex;
-                        align-items: center;
-                        justify-content: space-between;
                     }
-
-                    /* buttons don't inherit color; keep the title's blue */
-                    .dbmrpp-settings-close { color: inherit; }
 
                     .dbmrpp-settings-btn-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
                     .dbmrpp-settings-status { font-size: var(--dbmrpp-fs-xs); color: var(--dbmrpp-text-muted); }
@@ -5645,11 +5639,6 @@
 
     function bindSettingsHandlers(root, trips, orphans) {
         root.querySelector('.dbmrpp-close').addEventListener('click', hidePanel);
-        root.querySelector('.dbmrpp-settings-close').addEventListener('click', () => {
-            settingsOpen = false;
-            syncPanelView(root);
-            root.querySelector('[data-view="settings"]').focus();
-        });
 
         const exportBackupBtn = root.querySelector('.dbmrpp-export-backup');
         if (exportBackupBtn) exportBackupBtn.addEventListener('click', () => exportBackupFile());
@@ -6487,7 +6476,7 @@
     function buildSettingsBar() {
         return `
         <div class="dbmrpp-settings-bar">
-            <div class="dbmrpp-settings-title">${T.settingsTitle}<button type="button" class="dbmrpp-settings-close dbmrpp-action-icon" title="${T.ttClose}">${icon('close')}</button></div>
+            <div class="dbmrpp-settings-title">${T.settingsTitle}</div>
             <details class="dbmrpp-settings-group" name="dbmrpp-settings-group" open>
                 <summary>${T.settingsGroupGeneral}</summary>
                 <div class="dbmrpp-settings-group-body">
