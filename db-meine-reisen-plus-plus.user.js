@@ -4769,6 +4769,7 @@
     // UI icons: path data from Lucide (https://lucide.dev), ISC License, Copyright (c) 2020-present Lucide Contributors.
     // Inner markup of their 24×24 stroke icons.
     const ICONS = {
+        history:  '<path d="M3 12a9 9 0 1 0 2.64-6.36L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3 2"/>',
         refresh:  '<path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/>',
         loading:  '<path d="M21 12a9 9 0 1 1-6.219-8.56"/>',
         check:    '<path d="M20 6 9 17l-5-5"/>',
@@ -4919,7 +4920,7 @@
                         top: 10px;
                         right: 10px;
                         width: min(450px, calc(100vw - 20px));
-                        max-height: min(88vh, calc(100dvh - 20px));
+                        height: min(88vh, calc(100dvh - 20px));
                         display: flex;
                         flex-direction: column;
                         overflow: hidden;
@@ -4932,6 +4933,8 @@
                         font-size: var(--dbmrpp-fs-md);
                         color: var(--dbmrpp-text);
                     }
+
+                    #dbmrpp-root:has(.dbmrpp-stale-hint) { height: auto; }
 
                     /* Host page rules that target tags directly (button, input, h2, ...) beat an
                        inherited font-family regardless of !important, since inheritance carries
@@ -5031,7 +5034,6 @@
 
                     /* icon-only buttons: fixed square so the icon (refresh vs. spinner) can't change the width */
                     #dbmrpp-root h2 .dbmrpp-refresh,
-                    #dbmrpp-root h2 .dbmrpp-settings-btn,
                     #dbmrpp-root h2 .dbmrpp-close {
                         width: var(--dbmrpp-header-h);
                         padding: 0;
@@ -5043,14 +5045,13 @@
                     #dbmrpp-root h3 { margin: 0 0 8px; font-family: inherit; font-size: var(--dbmrpp-fs-md); color: var(--dbmrpp-accent); }
                     #dbmrpp-root h4 { margin: 10px 0 4px; font-family: inherit; font-size: var(--dbmrpp-fs-xs); font-weight: 600; color: var(--dbmrpp-text-soft); text-transform: uppercase; letter-spacing: .04em; }
 
-                    /* header/settings stay put; #dbmrpp-content takes the rest of
-                       #dbmrpp-root's flex column and only .dbmrpp-scroll-area scrolls. */
+                    /* Keep the header and bottom navigation outside the scrolling view. */
                     #dbmrpp-content { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
-                    .dbmrpp-section { padding: 10px 14px; border-bottom: 1px solid var(--dbmrpp-divider); flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
+                    .dbmrpp-section { padding: 10px 14px; flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
                     .dbmrpp-scroll-area { flex: 1 1 auto; min-width: 0; min-height: 0; overflow-y: auto; overflow-x: hidden; }
                     .dbmrpp-changes-new { background: #fff5f5; border-radius: 4px; padding: 2px 8px 6px; margin: 0 -8px; }
                     .dbmrpp-changes-none, .dbmrpp-changes-scope { color: var(--dbmrpp-text-muted); font-size: var(--dbmrpp-fs-xs); }
-                    .dbmrpp-changes-scope { margin: 2px 0 6px; }
+                    .dbmrpp-changes-scope { display: flex; align-items: center; gap: 8px; margin: 0 0 8px; }
                     .dbmrpp-ticket-activity { color: var(--dbmrpp-text-muted); font-size: var(--dbmrpp-fs-xs); margin: 6px 0; }
                     .dbmrpp-ticket-activity summary { cursor: pointer; }
                     .dbmrpp-ticket-activity div { padding-left: 14px; }
@@ -5198,16 +5199,13 @@
                     .dbmrpp-early { color: var(--dbmrpp-ok-text); font-weight: 600; }
                     .dbmrpp-plan-change { color: #7a5c00; font-size: var(--dbmrpp-fs-xs); font-weight: 500; }
 
-                    /* Sits inside .dbmrpp-section below the view tabs; negative
-                       margins bleed it to the section edges and pull it flush
-                       under the tab-bar border. */
                     .dbmrpp-filter-bar {
                         display: grid;
                         gap: 6px;
                         padding: 6px 14px;
                         border-bottom: 1px solid var(--dbmrpp-divider);
                         background: var(--dbmrpp-surface);
-                        margin: -8px -14px 10px;
+                        margin: -10px -14px 10px;
                         flex-shrink: 0;
                     }
 
@@ -5220,12 +5218,12 @@
 
                     .dbmrpp-settings-bar {
                         display: grid;
+                        align-content: start;
+                        grid-auto-rows: max-content;
                         gap: 8px;
                         padding: 8px 14px;
-                        border-bottom: 1px solid var(--dbmrpp-divider);
                         background: var(--dbmrpp-surface);
-                        flex-shrink: 0;
-                        max-height: 60vh;
+                        flex: 1 1 auto;
                         overflow-y: auto;
                     }
 
@@ -5354,7 +5352,7 @@
                     .dbmrpp-changes-toggle, .dbmrpp-settings-action { padding: 2px 8px; }
                     .dbmrpp-changes-toggle { white-space: nowrap; }
 
-                    .dbmrpp-settings-hidden { display: none; }
+                    #dbmrpp-content[hidden], .dbmrpp-settings-bar[hidden] { display: none; }
 
                     .dbmrpp-filter-row-top .dbmrpp-select {
                         flex: 1;
@@ -5382,24 +5380,54 @@
                     .dbmrpp-tag-remove { border: none; background: none; color: inherit; cursor: pointer; padding: 0; margin: 0; font-size: var(--dbmrpp-fs-lg); line-height: 1; }
                     .dbmrpp-tag-remove:hover { opacity: 0.7; }
 
-                    /* bleeds to the section edges (padding 10px 14px); tabs' own padding restores the 14px text inset */
-                    .dbmrpp-view-tabs { display: flex; align-items: center; gap: 0; margin: -10px -14px 8px; padding-right: 12px; background: var(--dbmrpp-surface); border-bottom: 2px solid var(--dbmrpp-divider); flex-shrink: 0; }
-
-                    .dbmrpp-view-tab {
-                        background: transparent;
-                        border: none;
-                        padding: 9px 14px;
-                        cursor: pointer;
-                        font-size: var(--dbmrpp-fs-sm);
-                        font-weight: 600;
-                        color: var(--dbmrpp-text-faint);
-                        border-bottom: 2px solid transparent;
-                        margin-bottom: -2px;
+                    .dbmrpp-view-tabs {
+                        display: grid;
+                        grid-template-columns: repeat(4, minmax(0, 1fr));
+                        flex-shrink: 0;
+                        padding: 6px;
+                        gap: 4px;
+                        border-top: 1px solid var(--dbmrpp-divider);
+                        background: #fff;
                     }
 
-                    .dbmrpp-view-tab.active { color: var(--dbmrpp-accent); border-bottom-color: var(--dbmrpp-accent); }
-                    .dbmrpp-view-tab:hover:not(.active) { color: #444; }
-                    .dbmrpp-tab-badge { color: var(--dbmrpp-accent); font-weight: 700; font-size: var(--dbmrpp-fs-xxs); margin-left: 1px; }
+                    .dbmrpp-view-tab {
+                        position: relative;
+                        display: flex;
+                        flex-direction: column;
+                        align-items: center;
+                        justify-content: center;
+                        gap: 4px;
+                        min-height: 56px;
+                        padding: 6px 0;
+                        border-radius: 6px;
+                        background: transparent;
+                        border: none;
+                        cursor: pointer;
+                        font-size: var(--dbmrpp-fs-md);
+                        font-weight: 600;
+                        line-height: 1.2;
+                        color: var(--dbmrpp-text-soft);
+                    }
+
+                    .dbmrpp-view-tab .dbmrpp-icon { width: 20px; height: 20px; }
+                    .dbmrpp-view-tab:hover { background: var(--dbmrpp-surface); }
+                    .dbmrpp-view-tab[aria-pressed="true"] { background: var(--dbmrpp-accent); color: #fff; }
+                    .dbmrpp-view-tab:focus-visible { outline: 2px solid var(--dbmrpp-navy); outline-offset: 1px; }
+                    .dbmrpp-tab-badge {
+                        position: absolute;
+                        top: 2px;
+                        left: 55%;
+                        padding: 2px 5px;
+                        border-radius: 10px;
+                        background: var(--dbmrpp-accent);
+                        color: #fff;
+                        font-size: var(--dbmrpp-fs-xxs);
+                        font-weight: 700;
+                    }
+                    @media (max-width: 410px) {
+                        .dbmrpp-view-tabs { gap: 2px; padding: 4px 2px; }
+                        .dbmrpp-view-tab { font-size: clamp(10px, 3vw, 12px); }
+                    }
                     .dbmrpp-view-count {
                         margin-left: auto;
                         font-size: var(--dbmrpp-fs-sm);
@@ -5430,7 +5458,7 @@
                             left: 0;
                             bottom: 0;
                             width: 100%;
-                            max-height: 100dvh;
+                            height: 100dvh;
                             border-radius: 0;
                         }
 
@@ -5586,6 +5614,7 @@
         const root = document.createElement('div');
         root.id = 'dbmrpp-root';
         root.innerHTML = buildHTML(trips, orphans, changes, lastVisit);
+        syncPanelView(root);
         if (settingsGroupStates) {
             root.querySelectorAll('.dbmrpp-settings-group').forEach((el, i) => {
                 if (i < settingsGroupStates.length) el.open = settingsGroupStates[i];
@@ -5601,18 +5630,25 @@
         return root;
     }
 
+    function syncPanelView(root) {
+        const view = settingsOpen ? 'settings' : activeView;
+        root.querySelector('.dbmrpp-settings-bar').hidden = !settingsOpen;
+        root.querySelector('#dbmrpp-content').hidden = settingsOpen;
+        root.querySelectorAll('.dbmrpp-view-tab').forEach(tab => {
+            tab.setAttribute('aria-pressed', tab.dataset.view === view);
+        });
+        if (view === 'changes') {
+            changesBadgeSeen = true;
+            root.querySelector('.dbmrpp-tab-badge')?.remove();
+        }
+    }
+
     function bindSettingsHandlers(root, trips, orphans) {
         root.querySelector('.dbmrpp-close').addEventListener('click', hidePanel);
-        const settingsBtn = root.querySelector('.dbmrpp-settings-btn');
-        if (settingsBtn) settingsBtn.addEventListener('click', () => {
-            settingsOpen = !settingsOpen;
-            reRender();
-        });
-
-        const settingsCloseBtn = root.querySelector('.dbmrpp-settings-close');
-        if (settingsCloseBtn) settingsCloseBtn.addEventListener('click', () => {
+        root.querySelector('.dbmrpp-settings-close').addEventListener('click', () => {
             settingsOpen = false;
-            reRender();
+            syncPanelView(root);
+            root.querySelector('[data-view="settings"]').focus();
         });
 
         const exportBackupBtn = root.querySelector('.dbmrpp-export-backup');
@@ -6310,9 +6346,7 @@
         });
     }
 
-    // All filter/tab controls live inside #dbmrpp-content, which gets swapped
-    // on every interaction — so the handlers are delegated from the root and
-    // survive the swaps without re-binding.
+    // Delegate from the root so filters survive #dbmrpp-content swaps.
     function bindFilterHandlers(root) {
         root.addEventListener('change', e => {
             const id = e.target.id;
@@ -6367,7 +6401,14 @@
             }
             const tab = ev.target.closest('.dbmrpp-view-tab');
             if (tab) {
-                activeView = tab.getAttribute('data-view');
+                const view = tab.dataset.view;
+                settingsOpen = view === 'settings' && !settingsOpen;
+                if (view === 'settings' || view === activeView) {
+                    syncPanelView(root);
+                    return;
+                }
+                activeView = view;
+                syncPanelView(root);
                 if (!uiSettings.rememberFilter) {
                     filterState.from = ''; filterState.to = ''; filterState.tags = []; filterState.days = 0;
                     if (activeView === 'past') filterState.onlyProblems = false;
@@ -6435,17 +6476,17 @@
                 ${refreshBtn}
                 <button class="dbmrpp-ics-bulk" title="${T.ttIcsBulk}">${icon('calendar')} ICS</button>
                 <button class="dbmrpp-export"   title="${T.ttCsv}">CSV</button>
-                <button class="dbmrpp-settings-btn" title="${T.ttSettings}">${icon('settings')}</button>
                 <button class="dbmrpp-close" title="${T.ttClose}">${icon('close')}</button>
             </span>
         </h2>
         ${buildSettingsBar()}
-        <div id="dbmrpp-content">${buildContent(trips, orphans, changes, lastVisit)}</div>`;
+        <div id="dbmrpp-content">${buildContent(trips, orphans, changes, lastVisit)}</div>
+        ${buildViewTabs(changes)}`;
     }
 
     function buildSettingsBar() {
         return `
-        <div class="dbmrpp-settings-bar${settingsOpen ? '' : ' dbmrpp-settings-hidden'}">
+        <div class="dbmrpp-settings-bar">
             <div class="dbmrpp-settings-title">${T.settingsTitle}<button type="button" class="dbmrpp-settings-close dbmrpp-action-icon" title="${T.ttClose}">${icon('close')}</button></div>
             <details class="dbmrpp-settings-group" name="dbmrpp-settings-group" open>
                 <summary>${T.settingsGroupGeneral}</summary>
@@ -6576,13 +6617,10 @@
     // Kept out of buildHTML so reRenderContent can swap only this container.
     function buildContent(trips, orphans, changes, lastVisit) {
         if (activeView === 'changes') {
-            changesBadgeSeen = true;
             const lastVisitTxt = lastVisit ? new Date(lastVisit).toLocaleString(DATE_LOCALE) : T.neverVisited;
             return buildChangeLogSection(changes, lastVisit, lastVisitTxt);
         }
         const isPast = activeView === 'past';
-        const changeCount = changes.neu.length + changes.geaendert.length + changes.entfernt.length;
-        const badgeCount  = changesBadgeSeen ? 0 : changeCount;
 
         const sourcePool = visibleTripPool(trips, orphans, isPast);
         const filtered    = filterTrips(sourcePool, filterState, isPast);
@@ -6594,10 +6632,11 @@
         const toOptions = [...new Set(
             dayFiltered.filter(t => !filterState.from || t.from === filterState.from).map(t => t.to).filter(Boolean)
         )].sort();
-        return buildTripSection(filtered, sourcePool, isPast, buildFilterBar(fromOptions, toOptions, availableTags, isPast), badgeCount);
+        const count = `${filtered.length}/${sourcePool.length}`;
+        return buildTripSection(filtered, sourcePool, isPast, buildFilterBar(fromOptions, toOptions, availableTags, isPast, count));
     }
 
-    function buildFilterBar(fromOptions, toOptions, availableTags, isPast) {
+    function buildFilterBar(fromOptions, toOptions, availableTags, isPast, count) {
         const opt = (val, options) => options.map(v =>
             `<option value="${esc(v)}"${filterState[val] === v ? ' selected' : ''}>${esc(v)}</option>`
         ).join('');
@@ -6623,31 +6662,34 @@
                         </div>
                         ${filterState.tags.length > 0 ? `<div class="dbmrpp-selected-tags">${filterState.tags.map(t => `<span class="dbmrpp-tag-filter">${esc(getTagLabel(t))} <button class="dbmrpp-tag-remove" data-tag="${esc(t)}">×</button></span>`).join('')}</div>` : ''}
                         ${isPast ? '' : `<button class="dbmrpp-changes-toggle${filterState.onlyProblems ? ' active' : ''}">${T.onlyIssues}</button>`}
+                        <span class="dbmrpp-view-count">${count}</span>
                     </div>
         </div>`;
     }
 
-    // rightHtml lands right-aligned next to the tabs (trip count, clear
-    // button); changeCount renders the red badge on the Änderungen tab.
-    function buildViewTabs(rightHtml = '', changeCount = 0) {
-        const badge = changeCount > 0 ? `<sup class="dbmrpp-tab-badge">${changeCount}</sup>` : '';
+    function buildViewTabs(changes) {
+        const count = changes.neu.length + changes.geaendert.length + changes.entfernt.length;
+        const badge = !changesBadgeSeen && count ? `<span class="dbmrpp-tab-badge">${count}</span>` : '';
+        const views = [
+            ['current', T.tabUpcoming, 'calendar'],
+            ['past', T.tabPast, 'history'],
+            ['changes', T.tabChanges, 'bell'],
+            ['settings', T.ttSettings, 'settings']
+        ];
         return `
             <div class="dbmrpp-view-tabs">
-                ${[['current', T.tabUpcoming], ['changes', T.tabChanges], ['past', T.tabPast]].map(([view, label]) =>
-                    `<button class="dbmrpp-view-tab${activeView === view ? ' active' : ''}" data-view="${view}">${label}${view === 'changes' ? badge : ''}</button>`
+                ${views.map(([view, label, glyph]) =>
+                    `<button type="button" class="dbmrpp-view-tab" data-view="${view}">${icon(glyph)}${label}${view === 'changes' ? badge : ''}</button>`
                 ).join('')}
-                ${rightHtml}
             </div>`;
     }
 
-    function buildTripSection(filtered, sourcePool, isPast, filterBarHtml = '', changeCount = 0) {
-        const count = `${filtered.length}/${sourcePool.length}`;
+    function buildTripSection(filtered, sourcePool, isPast, filterBarHtml) {
         // past trips derive from auftraege, which the render cache doesn't hold
         const empty = isPast && !auftraegeCache ? T.panelLoading
             : filtered.length !== sourcePool.length ? T.noTripsFilter : T.noTrips;
         return `
         <div class="dbmrpp-section">
-            ${buildViewTabs(`<span class="dbmrpp-view-count">${count}</span>`, changeCount)}
             ${filterBarHtml}
             <div class="dbmrpp-scroll-area">
                 ${filtered.map(renderTripLine).join('') || `<em>${empty}</em>`}
@@ -6702,9 +6744,11 @@
             k === 'entfernt' ? `<span class="dbmrpp-tag dbmrpp-tag-bad">${T.changesRemoved}</span> ` : '';
         return `
         <div class="dbmrpp-section">
-            ${buildViewTabs(groups.length ? `<button class="dbmrpp-changelog-clear" title="${esc(T.ttChangeLogClear)}">${icon('trash')}</button>` : '')}
+            <div class="dbmrpp-changes-scope">
+                ${T.changeLogScope}
+                ${groups.length ? `<button class="dbmrpp-changelog-clear" title="${esc(T.ttChangeLogClear)}">${icon('trash')}</button>` : ''}
+            </div>
             <div class="dbmrpp-scroll-area">
-                <div class="dbmrpp-changes-scope">${T.changeLogScope}</div>
                 ${noChangesLine || (!log.length ? `<div class="dbmrpp-changes-none">${T.changeLogEmpty}</div>` : '')}
                 ${groups.map(g => g.items ? renderTicketActivity(g) : `
                 <div${Date.parse(g.detectedAt) > newCutoff ? ' class="dbmrpp-changes-new"' : ''}>
