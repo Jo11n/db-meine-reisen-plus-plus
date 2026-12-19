@@ -86,15 +86,15 @@
     const TICKET_LIFTS_KEY = 'dbmrpp.pendingTicketLifts.v1';
     const TICKET_ACTIVITY_KEY = 'dbmrpp.ticketActivity.v1';
     const TICKET_AUTH_PAUSE_KEY = 'dbmrpp.ticketAuthPause';
-    const TICKET_BATCH_SIZE = 3;
-    const TICKET_BATCH_INTERVAL = 30 * 60 * 1000;
-    const TICKET_SPACING = 30 * 1000;
+    const TICKET_BATCH_SIZE = 10;
+    const TICKET_BATCH_INTERVAL = 5 * 60 * 1000;
+    const TICKET_SPACING = 10 * 1000;
     const TICKET_DAY = 24 * 60 * 60 * 1000;
     // Estimated from the download buttons on bahn.de. The order list reaches further back.
     const TICKET_WINDOW_DAYS = 400;
     const TICKET_RETRY_AFTER_500 = 7 * TICKET_DAY;
     const TICKET_BERLIN_DATE = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Berlin' });
-    const TICKET_REQUEST_LIMIT = 12;
+    const TICKET_REQUEST_LIMIT = 60;
     // Plan/booking state only. Realtime-derived values (rt times/tracks,
     // relevanteAbweichung) are shown live on the trip cards and flip back when
     // a disruption resolves or ends — diffing them churns. alternativensuche
@@ -138,7 +138,7 @@
             settingsRefreshTickets:     'Update saved PDFs when train binding is lifted',
             settingsRefreshTicketsDesc: 'DB may add a note to the ticket. When the script detects that train binding has been lifted, it automatically requests a fresh PDF from DB and replaces the copy already saved on WebDAV.',
             settingsAutoTickets: 'Automatically archive ticket PDFs',
-            settingsAutoTicketsDesc: 'While My trips is open, fetches up to 3 missing PDFs per visit, 30 seconds apart. Automatic saves and updates share a 30-minute break between batches and a limit of 12 DB ticket requests per 24 hours in this browser.',
+            settingsAutoTicketsDesc: `While My trips is open, the script fetches up to ${TICKET_BATCH_SIZE} PDFs per batch, spacing requests at least ${TICKET_SPACING / 1000} seconds apart. Automatic saves and updates share a ${TICKET_BATCH_INTERVAL / 60000}-minute break between batches and a limit of ${TICKET_REQUEST_LIMIT} ticket requests per 24 hours in this browser.`,
             settingsPastTickets: 'Include past trips, oldest first',
             settingsPastTicketsDesc: `The script skips trips that departed ${TICKET_WINDOW_DAYS} or more days ago. The ticket button still downloads saved PDFs from WebDAV.`,
             ticketsSaved: n => n === 1 ? '1 PDF archived' : `${n} PDFs archived`,
@@ -456,7 +456,7 @@
             settingsRefreshTickets:     'Gespeicherte PDFs bei Aufhebung der Zugbindung aktualisieren',
             settingsRefreshTicketsDesc: 'Die DB vermerkt die Aufhebung oft auf dem Ticket. Erkennt das Skript, dass die Zugbindung aufgehoben wurde, ruft es das PDF automatisch erneut bei der DB ab und ersetzt die bereits auf WebDAV gespeicherte Datei.',
             settingsAutoTickets: 'Ticket-PDFs automatisch archivieren',
-            settingsAutoTicketsDesc: 'Ruft bei geöffneter Reiseübersicht bis zu 3 fehlende PDFs pro Besuch im Abstand von 30 Sekunden ab. Für automatisches Speichern und Aktualisieren gelten in diesem Browser zusammen 30 Minuten Pause zwischen Durchläufen und höchstens 12 Ticketanfragen an die DB in 24 Stunden.',
+            settingsAutoTicketsDesc: `Bei geöffneter Reiseübersicht ruft das Skript pro Durchlauf bis zu ${TICKET_BATCH_SIZE} PDFs ab. Zwischen Anfragen liegen mindestens ${TICKET_SPACING / 1000} Sekunden. Für automatisches Speichern und Aktualisieren gelten in diesem Browser zusammen ${TICKET_BATCH_INTERVAL / 60000} Minuten Pause zwischen Durchläufen und höchstens ${TICKET_REQUEST_LIMIT} Ticketanfragen in 24 Stunden.`,
             settingsPastTickets: 'Vergangene Reisen einbeziehen, älteste zuerst',
             settingsPastTicketsDesc: `Das Skript überspringt Reisen, deren Abfahrt mindestens ${TICKET_WINDOW_DAYS} Tage zurückliegt. Bereits gespeicherte PDFs kannst du weiterhin über den Ticket-Button von WebDAV herunterladen.`,
             ticketsSaved: n => n === 1 ? '1 Ticket-PDF archiviert' : `${n} Ticket-PDFs archiviert`,
@@ -1478,7 +1478,7 @@
         }
     }
 
-    function dbFetch(url, init = {}) {
+    function dbFetch(url, init = {}, retryAuth = true) {
         const logUrl = url.split('?')[0];
         const isOrderDetail = logUrl !== AUFTRAG_PATH && logUrl.startsWith(AUFTRAG_DETAIL_PATH + '/');
         const profile = kundenprofilId;
@@ -1488,16 +1488,9 @@
             headers = buildAuthHeaders(init.headers);
             const res = await origFetch(url, { ...init, headers, credentials: 'include' });
             logDbResponse(logUrl, res);
-            if (res.status === 429 && (uiSettings.autoArchiveTickets || uiSettings.refreshTicketsOnLift)) {
-                const until = ticketPauseUntil(res.headers.get('Retry-After'));
-                try {
-                    if (until > Number(localStorage.getItem(TICKET_PAUSE_KEY))) localStorage.setItem(TICKET_PAUSE_KEY, String(until));
-                } catch (_) {}
-            }
             return res;
         };
         async function runRequest() {
-            let retryAuth = true;
             let retryLimit = isOrderDetail;
             for (;;) {
                 const res = isOrderDetail ? await sendOrderRequest(send, profile) : await send();
@@ -2604,13 +2597,14 @@
         if (outsideTicketWindow(t)) return null;
         for (const artId of ['2', '52']) {
             try {
-                if (reserveRequest && !reserveRequest()) return null;
+                if (reserveRequest && !(await reserveRequest())) return;
                 const res = await dbFetch('/web/api/buchung/ticket', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({ ticketMaterialisierungsInfo: { leistungsbuendelId: t.leistungsbuendelId, materialisierungsArtId: artId } })
                 }, !reserveRequest);
                 if (!res.ok) {
+                    if (res.status === 429) pauseTicketBatch(res.headers.get('Retry-After'));
                     if (reserveRequest && ![400, 404].includes(res.status)) {
                         throw Object.assign(new Error('Ticket HTTP ' + res.status), { status: res.status });
                     }
@@ -2698,10 +2692,13 @@
         return Array.from(tickets.values()).slice(0, TICKET_BATCH_SIZE);
     }
 
-    function ticketPauseUntil(retryAfter) {
+    function pauseTicketBatch(retryAfter) {
         const now = Date.now();
-        const until = retryAfterTime(retryAfter, now);
-        return until > now ? Math.max(now + TICKET_BATCH_INTERVAL, until) : now + TICKET_DAY;
+        const retryAt = retryAfterTime(retryAfter, now);
+        const until = retryAt > now ? Math.max(now + TICKET_BATCH_INTERVAL, retryAt) : now + TICKET_DAY;
+        try {
+            if (until > Number(localStorage.getItem(TICKET_PAUSE_KEY))) localStorage.setItem(TICKET_PAUSE_KEY, String(until));
+        } catch (err) { dbLog('ticket pause: ' + err.message); }
     }
 
     function ticketStillNeeded({ trip, refresh, savedAt }) {
@@ -2728,29 +2725,30 @@
             if (!lock || !stillActive()) return;
             const now = Date.now();
             const budget = JSON.parse(localStorage.getItem(TICKET_BATCH_KEY)) || { requests: [], skip: {} };
-            if (budget.next > now) return;
             budget.requests = budget.requests.filter(at => at > now - TICKET_DAY);
+            if (budget.requests.length && budget.requests.at(-1) + TICKET_BATCH_INTERVAL > now) return;
             if (budget.requests.length >= TICKET_REQUEST_LIMIT) return;
             for (const [id, until] of Object.entries(budget.skip)) {
                 if (until <= now) delete budget.skip[id];
             }
             const saveBudget = () => localStorage.setItem(TICKET_BATCH_KEY, JSON.stringify(budget));
-            function reserveRequest() {
+            async function reserveRequest(candidate) {
                 if (budget.requests.length >= TICKET_REQUEST_LIMIT) return false;
+                const wait = (budget.requests.at(-1) || 0) + TICKET_SPACING - Date.now();
+                if (wait > 0) await new Promise(resolve => setTimeout(resolve, wait));
+                if (!stillActive() || !ticketStillNeeded(candidate) || outsideTicketWindow(candidate.trip)) return false;
                 budget.requests.push(Date.now());
-                budget.next = Date.now() + TICKET_BATCH_INTERVAL;
                 saveBudget();
                 return true;
             }
             const candidates = ticketCandidates(trips, orders, budget);
-            for (const [i, candidate] of candidates.entries()) {
-                if (budget.requests.length >= TICKET_REQUEST_LIMIT) break;
-                if (i) await new Promise(resolve => setTimeout(resolve, TICKET_SPACING));
-                if (!stillActive()) break;
-                if (!ticketStillNeeded(candidate) || outsideTicketWindow(candidate.trip)) continue;
+            for (const candidate of candidates) {
+                if (budget.requests.length >= TICKET_REQUEST_LIMIT || !stillActive()) break;
                 const { trip, refresh } = candidate;
                 try {
-                    const bytes = await fetchTicketPdf(trip, reserveRequest);
+                    const bytes = await fetchTicketPdf(trip, () => reserveRequest(candidate));
+                    // A deferred request leaves the ticket eligible for the next batch.
+                    if (bytes === undefined) continue;
                     if (!bytes) {
                         budget.skip[trip.leistungsbuendelId] = Date.now() + TICKET_DAY;
                         saveBudget();
