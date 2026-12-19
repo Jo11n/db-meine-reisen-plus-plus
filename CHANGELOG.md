@@ -5,6 +5,22 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 This project uses [Semantic Versioning](https://semver.org/).
 
 ---
+## [0.19.0]
+
+### Changed
+- **Bottom navigation** - switch between Upcoming, Past, Changes and Settings with four large buttons that stay visible while scrolling
+- **Trip controls** - ICS and CSV sit beside the trip count, with larger reload and close buttons in the header
+- **Order details** - manual and automatic requests share a background queue limited to six per minute across tabs
+- **Automatic PDF saves and updates** - up to 10 tickets per batch and 60 requests per 24 hours, with at least 10 seconds between requests and five minutes between batches
+- **Debug log** - includes DB rate-limit headers and responses after authentication retries
+
+### Fixed
+- **Rate limits** - order requests retry once after DB’s requested delay (HTTP 429) without pausing automatic PDF downloads
+- **Ticket downloads** - try the format listed in the cached order first, then other formats if DB rejects it (HTTP 412)
+- **Automatic archiving** - if no format works after HTTP 412, skip that ticket for seven days and continue the batch
+- **Trips available only from cache** - show saved WebDAV archive status and skip unavailable detail requests during raw JSON export
+
+---
 ## [0.18.0]
 
 ### Added
