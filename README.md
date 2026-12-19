@@ -79,8 +79,8 @@ A userscript that improves Deutsche Bahn's "Meine Reisen" ("My Trips") page with
 
 ## Limitations
 
-- **Automatic ticket PDFs** — each trip overview refresh can fetch up to 10 PDFs. Automatic saves and updates share a limit of 60 requests per rolling 24 hours, with at least 10 seconds between requests and 5 minutes between batches. Rate limits on other DB endpoints don't pause PDF downloads.
-- **Order details** — the script queues manual and automatic requests in the background after six attempts in a rolling 60-second window. If DB returns HTTP 429, the script waits for the server's retry time (one minute if unavailable) and retries once. DB's own website controls run independently.
+- **Automatic PDF downloads** — up to 10 PDFs per batch and 60 requests per 24 hours. Requests are at least 10 seconds apart, batches at least 5 minutes apart.
+- **Order details** — up to 6 requests per minute. Additional requests wait in the background.
 - **CalDAV push is one-directional** — events pushed to your calendar are never read back; deletions or edits in the calendar are ignored
 - **Read-only** — the script never makes bookings or changes anything on your account
 - **Change tracking is best-effort** — it only catches what DB's API exposes; some changes may go undetected

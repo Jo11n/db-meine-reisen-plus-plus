@@ -80,8 +80,8 @@ Ein Userscript, das die Deutsche-Bahn-Seite „Meine Reisen" mit einer besseren 
 
 ## Einschränkungen
 
-- **Automatischer PDF-Abruf** — beim Laden der Reiseübersicht kann das Skript bis zu 10 Ticket-PDFs abrufen. Für automatisches Speichern und Aktualisieren gelten zusammen höchstens 60 Anfragen innerhalb der letzten 24 Stunden, mindestens 10 Sekunden Abstand zwischen Anfragen und 5 Minuten Pause zwischen Durchläufen. Anfragelimits anderer DB-Dienste pausieren den PDF-Abruf nicht.
-- **Auftragsdetails** — nach sechs Anfragen innerhalb der letzten 60 Sekunden stellt das Script weitere manuelle und automatische Anfragen im Hintergrund in eine Warteschlange. Bei HTTP 429 wartet das Script so lange wie von der DB vorgegeben (ohne Zeitangabe eine Minute) und versucht es einmal erneut. Die Bedienelemente der DB-Website arbeiten unabhängig davon.
+- **Automatischer PDF-Abruf** — bis zu 10 PDFs pro Durchlauf und 60 Anfragen in 24 Stunden. Zwischen Anfragen liegen mindestens 10 Sekunden, zwischen Durchläufen mindestens 5 Minuten.
+- **Auftragsdetails** — bis zu 6 Anfragen pro Minute. Weitere Anfragen warten im Hintergrund.
 - **CalDAV-Push ist einseitig** — in den Kalender übertragene Einträge werden nie zurückgelesen; Änderungen oder Löschungen im Kalender werden ignoriert
 - **Nur lesend** — das Script nimmt keine Buchungen vor und ändert nichts am Konto
 - **Änderungsverfolgung ohne Garantie** — es werden nur Änderungen erkannt, die die DB-API preisgibt; manche Änderungen können unbemerkt bleiben
