@@ -4863,7 +4863,6 @@
                         --dbmrpp-fs-sm:  12px;  /* controls, buttons, inputs */
                         --dbmrpp-fs-xs:  11px;  /* meta, notes, statuses */
                         --dbmrpp-fs-xxs: 10px;  /* chips, badges, markers */
-                        /* one height for the title line and the header buttons — keeps them exactly flush */
                         --dbmrpp-header-h: calc(var(--dbmrpp-fs-lg) + 6px);
                     }
 
@@ -4946,14 +4945,14 @@
                     /* header bar: title block (title over version link) left, button row right */
                     #dbmrpp-root h2 {
                         margin: 0;
-                        padding: 10px 14px;
+                        padding: 8px 14px;
                         background: var(--dbmrpp-accent);
                         color: #fff;
                         font-weight: 600;
                         display: flex;
                         justify-content: space-between;
-                        align-items: flex-start;
-                        gap: 12px;
+                        align-items: center;
+                        gap: 6px;
                         flex-wrap: wrap;
                         flex-shrink: 0;
                     }
@@ -4964,7 +4963,6 @@
                         align-items: flex-start;
                     }
 
-                    /* line-height 1 makes the line box exactly --dbmrpp-header-h, same as the buttons */
                     .dbmrpp-title-text {
                         text-transform: uppercase;
                         font-size: var(--dbmrpp-header-h);
@@ -5008,8 +5006,7 @@
                     .dbmrpp-header-actions {
                         display: flex;
                         align-items: center;
-                        gap: 4px;
-                        flex-wrap: wrap;
+                        gap: 6px;
                     }
 
                     #dbmrpp-root h2 button {
@@ -5017,27 +5014,21 @@
                         border: 1px solid rgba(255,255,255,.6);
                         color: #fff;
                         box-sizing: border-box;
-                        height: var(--dbmrpp-header-h);
-                        padding: 0 4px;
+                        width: 34px;
+                        height: 34px;
+                        padding: 0;
                         display: inline-flex;
                         align-items: center;
                         justify-content: center;
                         cursor: pointer;
-                        border-radius: 3px;
-                        font-size: var(--dbmrpp-fs-sm);
+                        border-radius: 5px;
+                        font-size: var(--dbmrpp-header-h);
                     }
 
                     .dbmrpp-icon { width: 1.1em; height: 1.1em; vertical-align: -0.2em; }
                     .dbmrpp-icon-spin { animation: dbmrpp-spin 1s linear infinite; }
                     @keyframes dbmrpp-spin { to { transform: rotate(360deg); } }
                     @media (prefers-reduced-motion: reduce) { .dbmrpp-icon-spin { animation: none; } }
-
-                    /* icon-only buttons: fixed square so the icon (refresh vs. spinner) can't change the width */
-                    #dbmrpp-root h2 .dbmrpp-refresh,
-                    #dbmrpp-root h2 .dbmrpp-close {
-                        width: var(--dbmrpp-header-h);
-                        padding: 0;
-                    }
 
                     #dbmrpp-root h2 button:hover { background: rgba(255,255,255,.15); }
                     /* font-family must be set directly: the host page styles h3/h4
@@ -5335,14 +5326,14 @@
                     .dbmrpp-settings-provider select:disabled,
                     .dbmrpp-webdav-input:disabled { background: #f0f0f0; color: var(--dbmrpp-text-faint); }
 
-                    .dbmrpp-day-btn, .dbmrpp-changes-toggle, .dbmrpp-settings-action {
+                    .dbmrpp-day-btn, .dbmrpp-changes-toggle, .dbmrpp-settings-action, .dbmrpp-trip-exports button {
                         border: 1px solid var(--dbmrpp-border);
                         border-radius: 3px;
                         cursor: pointer;
                         font-size: var(--dbmrpp-fs-xs);
                         background: #fff;
                     }
-                    .dbmrpp-day-btn { padding: 2px 7px; }
+                    .dbmrpp-day-btn, .dbmrpp-trip-exports button { padding: 2px 7px; }
                     .dbmrpp-changes-toggle, .dbmrpp-settings-action { padding: 2px 8px; }
                     .dbmrpp-changes-toggle { white-space: nowrap; }
 
@@ -5422,8 +5413,14 @@
                         .dbmrpp-view-tabs { gap: 2px; padding: 4px 2px; }
                         .dbmrpp-view-tab { font-size: clamp(10px, 3vw, 12px); }
                     }
-                    .dbmrpp-view-count {
+                    .dbmrpp-trip-exports {
                         margin-left: auto;
+                        display: flex;
+                        align-items: center;
+                        gap: 6px;
+                        white-space: nowrap;
+                    }
+                    .dbmrpp-view-count {
                         font-size: var(--dbmrpp-fs-sm);
                         font-weight: 700;
                         color: var(--dbmrpp-accent);
@@ -6303,19 +6300,20 @@
             return filterTrips(visibleTripPool(trips, orphans, isPast), filterState, isPast);
         };
 
-        root.querySelector('.dbmrpp-ics-bulk').addEventListener('click', () => {
-            const filtered = getFilteredPool();
-            const icsTrips = filtered.filter(isIcsSupportedTrip);
-            if (!icsTrips.length) { alert(T.alertNoTripsExport); return; }
-            triggerDownload(
-                new Blob([buildBulkIcs(icsTrips)], { type: 'text/calendar;charset=utf-8' }),
-                `db-reisen-${new Date().toISOString().slice(0, 10)}.ics`
-            );
-        });
-        root.querySelector('.dbmrpp-export').addEventListener('click', () => exportCsv(getFilteredPool()));
         root.querySelector('.dbmrpp-refresh').addEventListener('click', ev => withLoadingIcon(ev.currentTarget, () => run({ force: true })));
 
         root.addEventListener('click', async (ev) => {
+            if (ev.target.closest('.dbmrpp-ics-bulk')) {
+                const icsTrips = getFilteredPool().filter(isIcsSupportedTrip);
+                if (!icsTrips.length) { alert(T.alertNoTripsExport); return; }
+                triggerDownload(
+                    new Blob([buildBulkIcs(icsTrips)], { type: 'text/calendar;charset=utf-8' }),
+                    `db-reisen-${new Date().toISOString().slice(0, 10)}.ics`
+                );
+                return;
+            }
+            if (ev.target.closest('.dbmrpp-export')) return exportCsv(getFilteredPool());
+
             const findTrip = uuid =>
                 trips.find(x => x.uuid === uuid) ||
                 (pastTrips || []).find(x => x.uuid === uuid) ||
@@ -6463,8 +6461,6 @@
             </span>
             <span class="dbmrpp-header-actions">
                 ${refreshBtn}
-                <button class="dbmrpp-ics-bulk" title="${T.ttIcsBulk}">${icon('calendar')} ICS</button>
-                <button class="dbmrpp-export"   title="${T.ttCsv}">CSV</button>
                 <button class="dbmrpp-close" title="${T.ttClose}">${icon('close')}</button>
             </span>
         </h2>
@@ -6651,7 +6647,11 @@
                         </div>
                         ${filterState.tags.length > 0 ? `<div class="dbmrpp-selected-tags">${filterState.tags.map(t => `<span class="dbmrpp-tag-filter">${esc(getTagLabel(t))} <button class="dbmrpp-tag-remove" data-tag="${esc(t)}">×</button></span>`).join('')}</div>` : ''}
                         ${isPast ? '' : `<button class="dbmrpp-changes-toggle${filterState.onlyProblems ? ' active' : ''}">${T.onlyIssues}</button>`}
-                        <span class="dbmrpp-view-count">${count}</span>
+                        <div class="dbmrpp-trip-exports">
+                            <button type="button" class="dbmrpp-ics-bulk" title="${T.ttIcsBulk}">${icon('calendar')} ICS</button>
+                            <button type="button" class="dbmrpp-export" title="${T.ttCsv}">CSV</button>
+                            <span class="dbmrpp-view-count">${count}</span>
+                        </div>
                     </div>
         </div>`;
     }
