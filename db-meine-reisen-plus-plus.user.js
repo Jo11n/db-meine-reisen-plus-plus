@@ -92,7 +92,7 @@
     const TICKET_DAY = 24 * 60 * 60 * 1000;
     // Estimated from the download buttons on bahn.de. The order list reaches further back.
     const TICKET_WINDOW_DAYS = 400;
-    const TICKET_RETRY_AFTER_500 = 7 * TICKET_DAY;
+    const TICKET_UNAVAILABLE_RETRY = 7 * TICKET_DAY;
     const TICKET_BERLIN_DATE = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Berlin' });
     const TICKET_REQUEST_LIMIT = 60;
     // Plan/booking state only. Realtime-derived values (rt times/tracks,
@@ -2595,9 +2595,16 @@
 
     async function fetchTicketPdf(t, reserveRequest) {
         if (outsideTicketWindow(t)) return null;
-        for (const artId of ['2', '52']) {
+        const order = await auftragDetailCache.get(t.auftragsnummer)?.catch(() => null);
+        const preferred = order?.ticketMaterialisierungsInfos?.find(
+            info => info.leistungsbuendelId === t.leistungsbuendelId
+        )?.materialisierungsArtId;
+        const formats = new Set([preferred, '2', '52'].filter(Boolean));
+        let formatRejected = false;
+        for (const artId of formats) {
             try {
                 if (reserveRequest && !(await reserveRequest())) return;
+                dbLog('ticket: requesting PDF format ' + artId);
                 const res = await dbFetch('/web/api/buchung/ticket', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
@@ -2605,7 +2612,8 @@
                 }, !reserveRequest);
                 if (!res.ok) {
                     if (res.status === 429) pauseTicketBatch(res.headers.get('Retry-After'));
-                    if (reserveRequest && ![400, 404].includes(res.status)) {
+                    if (res.status === 412) formatRejected = true;
+                    if (reserveRequest && ![400, 404, 412].includes(res.status)) {
                         throw Object.assign(new Error('Ticket HTTP ' + res.status), { status: res.status });
                     }
                     console.warn('[DBMRPP] ticket HTTP', res.status, '(artId', artId + ')');
@@ -2621,6 +2629,7 @@
                 console.error('[DBMRPP] PDF-Fehler (artId', artId + ')', err);
             }
         }
+        if (reserveRequest && formatRejected) throw Object.assign(new Error('Ticket HTTP 412'), { status: 412 });
         return null;
     }
 
@@ -2759,11 +2768,12 @@
                     await storeTicketPdf(trip, bytes);
                     recordTicketActivity(now, trip, refresh ? 'updated' : 'saved');
                 } catch (err) {
-                    dbLog('ticket batch stopped: ' + err.message);
-                    if (err.status === 500) {
-                        budget.skip[trip.leistungsbuendelId] = Date.now() + TICKET_RETRY_AFTER_500;
+                    dbLog('ticket request failed: ' + err.message);
+                    if (err.status === 412 || err.status === 500) {
+                        budget.skip[trip.leistungsbuendelId] = Date.now() + TICKET_UNAVAILABLE_RETRY;
                         saveBudget();
                         recordTicketActivity(now, trip, 'unavailable');
+                        if (err.status === 412) continue;
                     } else if (err.status === 429) {
                         recordTicketActivity(now, trip, 'paused', Number(localStorage.getItem(TICKET_PAUSE_KEY)));
                     } else if (err.status === 401 || err.status === 403) {
