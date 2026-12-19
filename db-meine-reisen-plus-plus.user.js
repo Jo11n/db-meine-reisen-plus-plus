@@ -45,6 +45,9 @@
     const ENDPOINT_PATH    = '/web/api/reisebegleitung/reiseketten';
     const AUFTRAG_PATH     = '/web/api/buchung/auftrag/v2';
     const AUFTRAG_DETAIL_PATH = '/web/api/buchung/auftrag';
+    const ORDER_BUDGET_KEY = 'dbmrpp.orderDetailBudget.v1';
+    const ORDER_REQUEST_LIMIT = 6;
+    const ORDER_WINDOW_MS = 60_000;
     const CHANGELOG_URL   = 'https://github.com/Jo11n/db-meine-reisen-plus-plus/blob/main/CHANGELOG.md';
     const PAGESIZE         = 100;
     const AUFTRAG_PAGESIZE = 100;
@@ -212,6 +215,7 @@
             neverVisited:      'never',
             tagsLabel:         'Tags',
             panelLoading:      'Loading…',
+            orderWait:         time => `Order details queued. Requests resume at ${time}.`,
             tagClass1:         '1st class',
             tagStorniert:         'Cancelled',
             tagTeilweiseStorniert:'Partially cancelled',
@@ -530,6 +534,7 @@
             neverVisited:      'noch nie',
             tagsLabel:         'Tags',
             panelLoading:      'Lade…',
+            orderWait:         time => `Auftragsdetails vorgemerkt. Abruf ab ${time} Uhr.`,
             tagClass1:         '1. Klasse',
             tagStorniert:         'Storniert',
             tagTeilweiseStorniert:'Teilweise storniert',
@@ -1074,6 +1079,8 @@
     // Share links and disruption details reuse the same endpoint.
     const detailCache = new Map(); // uuid → Promise<data>
     const auftragDetailCache = new Map(); // auftragsnummer -> Promise<data>
+    let orderQueue = Promise.resolve();
+    let orderWaitText = '';
 
     // =========================================================
     // 4) Token-Capture
@@ -1433,11 +1440,64 @@
         dbLog(fields.join(' | '));
     }
 
-    function dbFetch(url, init = {}, retryAuth = true) {
+    function retryAfterTime(value, now) {
+        return /^\d+$/.test(value) ? now + Number(value) * 1000 : Date.parse(value);
+    }
+
+    function showOrderWait(until) {
+        orderWaitText = until ? T.orderWait(new Date(until).toLocaleTimeString(DATE_LOCALE)) : '';
+        const status = document.getElementById('dbmrpp-order-wait');
+        if (status) status.textContent = orderWaitText;
+    }
+
+    // Reserve each attempt before sending. Keep the cross-tab lock through the
+    // response headers so a 429 reaches the shared budget before the next request.
+    async function tryOrderRequest(send, profile) {
+        if (profile && (profile !== kundenprofilId || profile !== localStorage.getItem(KUNDENPROFIL_KEY))) {
+            throw new Error('DB profile changed');
+        }
+        const now = Date.now();
+        const budget = JSON.parse(localStorage.getItem(ORDER_BUDGET_KEY)) || { requests: [], pauseUntil: 0 };
+        budget.requests = budget.requests.filter(at => at > now - ORDER_WINDOW_MS);
+        const nextSlot = budget.requests.length >= ORDER_REQUEST_LIMIT ? budget.requests[0] + ORDER_WINDOW_MS : 0;
+        const until = Math.max(nextSlot, budget.pauseUntil);
+        if (until > now) return { until };
+
+        budget.requests.push(now);
+        localStorage.setItem(ORDER_BUDGET_KEY, JSON.stringify(budget));
+        const res = await send();
+        if (res.status === 429) {
+            const received = Date.now();
+            const retryAt = retryAfterTime(res.headers.get('Retry-After'), received);
+            budget.pauseUntil = retryAt > received ? retryAt : received + ORDER_WINDOW_MS;
+            localStorage.setItem(ORDER_BUDGET_KEY, JSON.stringify(budget));
+        }
+        return { res };
+    }
+
+    async function sendOrderRequest(send, profile) {
+        const attempt = () => tryOrderRequest(send, profile);
+        for (;;) {
+            const { res, until } = navigator.locks
+                ? await navigator.locks.request(ORDER_BUDGET_KEY, attempt)
+                : await attempt();
+            if (res) return res;
+            dbLog('order detail: waiting until ' + new Date(until).toISOString());
+            showOrderWait(until);
+            await new Promise(resolve => setTimeout(resolve, Math.max(0, until - Date.now())));
+            showOrderWait(0);
+        }
+    }
+
+    function dbFetch(url, init = {}) {
         const logUrl = url.split('?')[0];
-        dbLog('fetch → ' + logUrl);
-        const headers = buildAuthHeaders(init.headers);
-        return origFetch(url, { ...init, headers, credentials: 'include' }).then(async res => {
+        const isOrderDetail = logUrl !== AUFTRAG_PATH && logUrl.startsWith(AUFTRAG_DETAIL_PATH + '/');
+        const profile = kundenprofilId;
+        let headers;
+        const send = async () => {
+            dbLog('fetch → ' + logUrl);
+            headers = buildAuthHeaders(init.headers);
+            const res = await origFetch(url, { ...init, headers, credentials: 'include' });
             logDbResponse(logUrl, res);
             if (res.status === 429 && (uiSettings.autoArchiveTickets || uiSettings.refreshTicketsOnLift)) {
                 const until = ticketPauseUntil(res.headers.get('Retry-After'));
@@ -1445,9 +1505,19 @@
                     if (until > Number(localStorage.getItem(TICKET_PAUSE_KEY))) localStorage.setItem(TICKET_PAUSE_KEY, String(until));
                 } catch (_) {}
             }
-            // If we get a 401, the website has likely already refreshed its token.
-            // Make a safe request to trigger token capture, then retry with updated token.
-            if (res.status === 401 && retryAuth) {
+            return res;
+        };
+        async function runRequest() {
+            let retryAuth = true;
+            let retryLimit = isOrderDetail;
+            for (;;) {
+                const res = isOrderDetail ? await sendOrderRequest(send, profile) : await send();
+                if (res.status === 429 && retryLimit) {
+                    retryLimit = false;
+                    continue;
+                }
+                if (res.status !== 401 || !retryAuth) return res;
+                retryAuth = false;
                 console.log('[DBMRPP] Got 401 — refreshing token from website state...');
                 // Check the site's own sessionStorage first — it may already have a
                 // fresher token than the one we just tried, no sniffing race involved.
@@ -1461,10 +1531,12 @@
                     await new Promise(resolve => setTimeout(resolve, 50));
                     readSessionToken();
                 }
-                return dbFetch(url, init, false);
             }
-            return res;
-        });
+        }
+        if (!isOrderDetail) return runRequest();
+        const pending = orderQueue.then(runRequest);
+        orderQueue = pending.then(() => {}, () => {});
+        return pending;
     }
 
     // Cached JSON fetch: one in-flight/settled promise per key; evicted on
@@ -1478,7 +1550,7 @@
                     return res.json();
                 })
                 .then(data => { if (onFresh) onFresh(data); return data; });
-            p.catch(() => cache.delete(key));
+            p.catch(() => { if (cache.get(key) === p) cache.delete(key); });
             cache.set(key, p);
         }
         return cache.get(key);
@@ -1490,7 +1562,7 @@
         return cachedJsonFetch(detailCache, uuid, url, d => archiveRaw('reiseketten', uuid, url, d));
     }
 
-    // On-demand cached fetch for single order details used by raw JSON export.
+    // Manual and automatic lookups share one promise per order.
     function fetchAuftragDetail(auftragsnummer) {
         if (!auftragsnummer) return Promise.resolve(null);
         const url = `${AUFTRAG_DETAIL_PATH}/${encodeURIComponent(auftragsnummer)}`;
@@ -2639,7 +2711,7 @@
 
     function ticketPauseUntil(retryAfter) {
         const now = Date.now();
-        const until = /^\d+$/.test(retryAfter) ? now + Number(retryAfter) * 1000 : Date.parse(retryAfter);
+        const until = retryAfterTime(retryAfter, now);
         return until > now ? Math.max(now + TICKET_BATCH_INTERVAL, until) : now + TICKET_DAY;
     }
 
@@ -4969,6 +5041,12 @@
                     }
 
                     #dbmrpp-root h2 button:hover { background: rgba(255,255,255,.15); }
+                    #dbmrpp-order-wait:not(:empty) {
+                        padding: 6px 14px;
+                        background: var(--dbmrpp-info-bg);
+                        color: var(--dbmrpp-navy);
+                        font-size: var(--dbmrpp-fs-sm);
+                    }
                     /* font-family must be set directly: the host page styles h3/h4
                        by element, which beats inheritance from #dbmrpp-root. */
                     #dbmrpp-root h3 { margin: 0 0 8px; font-family: inherit; font-size: var(--dbmrpp-fs-md); color: var(--dbmrpp-accent); }
@@ -6370,6 +6448,7 @@
                 <button class="dbmrpp-close" title="${T.ttClose}">${icon('close')}</button>
             </span>
         </h2>
+        <div id="dbmrpp-order-wait" role="status">${esc(orderWaitText)}</div>
         ${buildSettingsBar()}
         <div id="dbmrpp-content">${buildContent(trips, orphans, changes, lastVisit)}</div>`;
     }
