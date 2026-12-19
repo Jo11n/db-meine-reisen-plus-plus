@@ -80,7 +80,7 @@ Ein Userscript, das die Deutsche-Bahn-Seite „Meine Reisen" mit einer besseren 
 
 ## Einschränkungen
 
-- **Auftragsdetails** — nach sechs Anfragen innerhalb der letzten 60 Sekunden stellt das Script weitere manuelle und automatische Anfragen in eine Warteschlange. Im Panel steht, wann es weitergeht. Bei HTTP 429 wartet das Script so lange wie von der DB vorgegeben (ohne Zeitangabe eine Minute) und versucht es einmal erneut. Die Bedienelemente der DB-Website arbeiten unabhängig davon.
+- **Auftragsdetails** — nach sechs Anfragen innerhalb der letzten 60 Sekunden stellt das Script weitere manuelle und automatische Anfragen im Hintergrund in eine Warteschlange. Bei HTTP 429 wartet das Script so lange wie von der DB vorgegeben (ohne Zeitangabe eine Minute) und versucht es einmal erneut. Die Bedienelemente der DB-Website arbeiten unabhängig davon.
 - **CalDAV-Push ist einseitig** — in den Kalender übertragene Einträge werden nie zurückgelesen; Änderungen oder Löschungen im Kalender werden ignoriert
 - **Nur lesend** — das Script nimmt keine Buchungen vor und ändert nichts am Konto
 - **Änderungsverfolgung ohne Garantie** — es werden nur Änderungen erkannt, die die DB-API preisgibt; manche Änderungen können unbemerkt bleiben

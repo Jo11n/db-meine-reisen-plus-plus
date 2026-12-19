@@ -215,7 +215,6 @@
             neverVisited:      'never',
             tagsLabel:         'Tags',
             panelLoading:      'Loading…',
-            orderWait:         time => `Order details queued. Requests resume at ${time}.`,
             tagClass1:         '1st class',
             tagStorniert:         'Cancelled',
             tagTeilweiseStorniert:'Partially cancelled',
@@ -534,7 +533,6 @@
             neverVisited:      'noch nie',
             tagsLabel:         'Tags',
             panelLoading:      'Lade…',
-            orderWait:         time => `Auftragsdetails vorgemerkt. Abruf ab ${time} Uhr.`,
             tagClass1:         '1. Klasse',
             tagStorniert:         'Storniert',
             tagTeilweiseStorniert:'Teilweise storniert',
@@ -1080,7 +1078,6 @@
     const detailCache = new Map(); // uuid → Promise<data>
     const auftragDetailCache = new Map(); // auftragsnummer -> Promise<data>
     let orderQueue = Promise.resolve();
-    let orderWaitText = '';
 
     // =========================================================
     // 4) Token-Capture
@@ -1444,12 +1441,6 @@
         return /^\d+$/.test(value) ? now + Number(value) * 1000 : Date.parse(value);
     }
 
-    function showOrderWait(until) {
-        orderWaitText = until ? T.orderWait(new Date(until).toLocaleTimeString(DATE_LOCALE)) : '';
-        const status = document.getElementById('dbmrpp-order-wait');
-        if (status) status.textContent = orderWaitText;
-    }
-
     // Reserve each attempt before sending. Keep the cross-tab lock through the
     // response headers so a 429 reaches the shared budget before the next request.
     async function tryOrderRequest(send, profile) {
@@ -1483,9 +1474,7 @@
                 : await attempt();
             if (res) return res;
             dbLog('order detail: waiting until ' + new Date(until).toISOString());
-            showOrderWait(until);
             await new Promise(resolve => setTimeout(resolve, Math.max(0, until - Date.now())));
-            showOrderWait(0);
         }
     }
 
@@ -5041,12 +5030,6 @@
                     }
 
                     #dbmrpp-root h2 button:hover { background: rgba(255,255,255,.15); }
-                    #dbmrpp-order-wait:not(:empty) {
-                        padding: 6px 14px;
-                        background: var(--dbmrpp-info-bg);
-                        color: var(--dbmrpp-navy);
-                        font-size: var(--dbmrpp-fs-sm);
-                    }
                     /* font-family must be set directly: the host page styles h3/h4
                        by element, which beats inheritance from #dbmrpp-root. */
                     #dbmrpp-root h3 { margin: 0 0 8px; font-family: inherit; font-size: var(--dbmrpp-fs-md); color: var(--dbmrpp-accent); }
@@ -6448,7 +6431,6 @@
                 <button class="dbmrpp-close" title="${T.ttClose}">${icon('close')}</button>
             </span>
         </h2>
-        <div id="dbmrpp-order-wait" role="status">${esc(orderWaitText)}</div>
         ${buildSettingsBar()}
         <div id="dbmrpp-content">${buildContent(trips, orphans, changes, lastVisit)}</div>`;
     }
